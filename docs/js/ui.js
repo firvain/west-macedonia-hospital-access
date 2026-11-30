@@ -144,7 +144,9 @@ export function makeAreas(containers, D) {
         inst.rows.forEach((r, i) => {
           r.fill.style.width = `${((vals[i] / top) * 100).toFixed(1)}%`;
           r.nEl.textContent = fmt(vals[i]);
-          r.pEl.textContent = pct(vals[i] / r.a.people);
+          // a few hundred people out of tens of thousands must not read as "0%"
+          const share = vals[i] / r.a.people;
+          r.pEl.textContent = vals[i] > 0 && share < 0.005 ? 'under 1%' : pct(share);
         });
       }
     },
