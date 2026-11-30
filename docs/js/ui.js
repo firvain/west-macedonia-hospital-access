@@ -115,7 +115,7 @@ export function makeAreas(containers, D) {
   const scaleMax = Math.max(...areas.map(far));
   const instances = containers.map((root) => {
     const body = root.querySelector('.areas-body');
-    const sub = el('p', 'a-sub', 'Bars show people more than 15 minutes from a hospital, coloured by minutes, on one scale. The tick follows the time slider; the faded part is already within reach.');
+    const sub = el('p', 'a-sub', 'Western Macedonia has four regional units, the former prefectures (νομοί): Kozani, Grevena, Kastoria and Florina. Bars show people more than 15 minutes from a hospital, coloured by minutes, on one scale. The tick follows the time slider; the faded part is already within reach.');
     const head = el('div', 'area-head');
     head.setAttribute('aria-hidden', 'true');
     head.append(el('span'), el('span', 'num', 'up to 15 min'), el('span', null, 'more than 15 min →'));
@@ -269,7 +269,7 @@ export function renderTables(D) {
   all.share30 = all.over30 / all.people;
   unitRows.push(all);
   buildTable(document.getElementById('t-units'), [
-    { key: 'area', label: 'Area' },
+    { key: 'area', label: 'Regional unit' },
     { key: 'people', label: 'People', num: true, render: (r) => fmt(r.people) },
     { key: 'within15', label: 'Up to 15 min', num: true, render: (r) => fmt(r.within15) },
     { key: 'b0', label: '15–30 min', num: true, render: (r) => fmt(r.b[0]) },
@@ -283,7 +283,7 @@ export function renderTables(D) {
   buildTable(document.getElementById('t-sett'), [
     { key: 'name_latin', label: 'Village or town', render: greek },
     { key: 'municipality_latin', label: 'Municipality' },
-    { key: 'unit', label: 'Area' },
+    { key: 'unit', label: 'Regional unit' },
     { key: 'population', label: 'People', num: true, render: (r) => fmt(r.population) },
     { key: 'minutes', label: 'Drive (min)', num: true, render: (r) => mins(r.minutes) },
     { key: 'hospital', label: 'Nearest hospital' },
@@ -312,14 +312,14 @@ function download(name, rows) {
 }
 export function wireCsv(D) {
   document.getElementById('csv-villages').addEventListener('click', () => {
-    const rows = [['code', 'name_greek', 'name_latin', 'municipality_greek', 'municipality_latin', 'area', 'people_2021', 'drive_minutes', 'nearest_hospital']];
+    const rows = [['code', 'name_greek', 'name_latin', 'municipality_greek', 'municipality_latin', 'regional_unit', 'people_2021', 'drive_minutes', 'nearest_hospital']];
     for (const s of [...D.S].sort((a, b) => b.minutes - a.minutes)) {
       rows.push([s.code, s.name, s.name_latin, s.municipality, s.municipality_latin, s.unit, s.population, s.minutes.toFixed(1), s.hospital]);
     }
     download('villages-drive-to-hospital.csv', rows);
   });
   document.getElementById('csv-areas').addEventListener('click', () => {
-    const rows = [['area', 'people_2021', 'up_to_15_min', '15_30_min', '30_45_min', '45_60_min', 'over_60_min', 'more_than_25_min', 'more_than_30_min', 'more_than_35_min', 'share_more_than_30_min']];
+    const rows = [['regional_unit', 'people_2021', 'up_to_15_min', '15_30_min', '30_45_min', '45_60_min', 'over_60_min', 'more_than_25_min', 'more_than_30_min', 'more_than_35_min', 'share_more_than_30_min']];
     for (const a of D.areas) {
       rows.push([a.area, a.people, ...a.bands, a.beyond(25), a.beyond(30), a.beyond(35), (a.beyond(30) / a.people).toFixed(3)]);
     }

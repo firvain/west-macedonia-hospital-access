@@ -279,7 +279,7 @@ function selectSettlement(sid, { fly = false } = {}) {
   const km = routeLengthKm(D.F, fids);
   const p1 = el('p');
   p1.append(el('strong', null, `${mins(s.minutes)} minutes' drive`), ` (${Math.round(km)} km) to ${s.hospital} hospital.`);
-  const p2 = el('p', null, `${fmt(s.population)} ${s.population === 1 ? 'person' : 'people'} · ${s.municipality_latin} municipality, ${s.unit} area`);
+  const p2 = el('p', null, `${fmt(s.population)} ${s.population === 1 ? 'person' : 'people'} · ${s.municipality_latin} municipality, ${s.unit} regional unit`);
   const note = el('p', 'note', `Shown dashed until the time reaches ${mins(s.minutes)} minutes.`);
   note.hidden = state.T >= s.minutes;
   showCard([nameNode(s.name_latin, s.name, 's-name'), p1, p2, note]);
@@ -391,7 +391,7 @@ function tipForSett(sid) {
   row('People', fmt(s.population));
   row('Drive', `${mins(s.minutes)} min to ${s.hospital} hospital`);
   row('Municipality', s.municipality_latin);
-  row('Area', s.unit);
+  row('Regional unit', s.unit);
   const shown = state.sel?.type === 'settlement' && state.sel.sid === sid;
   return [nameNode(s.name_latin, s.name), dl, el('div', 't-hint', shown ? 'Click anywhere else to clear.' : 'Click to see its drive.')];
 }
@@ -496,7 +496,7 @@ function addMarkers() {
   const g = D.areas.find((a) => a.area === 'Grevena');
   const share = g.beyond(30) / g.people;
   const c = el('div', 'callout');
-  c.append(el('b', null, 'Grevena area: '), `about ${Math.round(share * 10)} in 10 people live more than 30 minutes from a hospital.`);
+  c.append(el('b', null, 'Grevena regional unit: '), `about ${Math.round(share * 10)} in 10 people live more than 30 minutes from a hospital.`);
   marker(wrap(c, 'geo-only phone-hide'), CALLOUT_AT, 'top-right', [4, -2]);
   // on a phone the region fills the width, so the note sits under it instead
   marker(wrap(c.cloneNode(true), 'geo-only phone-only'), [21.45, 39.8], 'top', [0, 4]);
@@ -669,7 +669,7 @@ function writeHeadline() {
     root.replaceChildren(
       'Most people here live close to a hospital: about ', b(`${near10} in 10`), ' are within a 15-minute drive. But about ',
       b(fmt(b30)), ' people live more than half an hour away, and ', b(fmt(b60)),
-      ` of them more than an hour. The Grevena area is the worst off: ${g10} in 10 people there are more than half an hour from a hospital.`,
+      ` of them more than an hour. The regional unit of Grevena is the worst off: ${g10} in 10 people there are more than half an hour from a hospital.`,
     );
   };
   make($('headline'));
