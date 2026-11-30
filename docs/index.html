@@ -28,6 +28,7 @@
     <p class="deck">Every village's quickest drive to its nearest hospital, drawn as one road network. The thicker the road, the more people depend on it to reach a hospital; the darker, the further away.</p>
     <p class="phone-deck">Thicker = more people depend on it · darker = further away</p>
     <div class="phone-key" aria-hidden="true"><span>near</span><div class="phone-ramp"></div><span>far</span></div>
+    <p class="tm-caption" id="tm-caption" hidden><b>Time map.</b> Each village is drawn as far from its hospital as the drive is long: the longer the drive, the further out. The inner ring is 30 minutes, the outer ring 60.</p>
     <p class="headline" id="headline">Most people here live close to a hospital, but about 24,000 live more than half an hour away.</p>
     <p class="counts" id="counts">Driving times are estimates, right to within about five minutes, in good conditions with no traffic or snow. Only general hospitals count, so a town with just a health centre still counts as far. Only the five hospitals in the region are included.</p>
   </header>
@@ -112,9 +113,6 @@
     <span id="credit-text">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · Census 2021: ELSTAT · Terrain: Copernicus · <button type="button" class="linklike" data-open-about>Sources</button></span>
   </div>
 
-  <p class="tm-caption card" id="tm-caption" hidden>
-    <b>Time map.</b> Distance from each hospital now shows driving time. Places keep their direction; slow mountain roads stretch outward. Rings: 30 and 60 minutes. Near Kastoria the lakeside road wraps round the town at about the same time, so it draws a ring.
-  </p>
 
   <div id="map" role="region" aria-label="Map of the quickest drives from every village and town in Western Macedonia to its nearest hospital. Use the controls, the village search or the data table for the same information without the map."></div>
   <canvas id="morph" aria-hidden="true"></canvas>
