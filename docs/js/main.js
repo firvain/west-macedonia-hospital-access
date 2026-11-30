@@ -542,10 +542,7 @@ function addMarkers() {
   for (const m of MOUNTAINS) marker(wrap(el('div', 'lbl lbl-mtn', m.text), 'geo-only phone-hide'), m.at);
   for (const l of LAKES) marker(wrap(el('div', 'lbl lbl-lake', l.text), 'geo-only phone-hide'), l.at);
   for (const l of LAKES_ALONG) lakeNameAlong(l);
-  for (const [gr, en] of TOWNS) {
-    const s = findPlace(gr);
-    if (s) marker(wrap(el('div', 'lbl lbl-town', en), 'geo-only z9-only'), s.geo, 'top', [0, 3]);
-  }
+  setupVillageNames();
   for (const st of STORIES) {
     const s = findPlace(st.gr);
     if (!s) continue;
@@ -563,9 +560,12 @@ function addMarkers() {
     b.addEventListener('mouseleave', hideTip);
     if (st.left) b.classList.add('left');
     if (st.below) b.classList.add('below');
+    // on a phone the village is near the screen edge, so the label starts at the dot instead of centring under it
+    const startAligned = st.below && phone.matches;
+    if (startAligned) b.classList.add('start');
     if (st.phone) b.classList.add('keep-note');
     // Labels sit on the outer side of the village, on empty paper, so they never cover roads.
-    const m = st.below ? marker(b, s.geo, 'top', [3, -4], 'marker-story')
+    const m = st.below ? (startAligned ? marker(b, s.geo, 'top-left', [-4, -4], 'marker-story') : marker(b, s.geo, 'top', [3, -4], 'marker-story'))
       : marker(b, s.geo, st.left ? 'top-right' : 'top-left', st.left ? [6, -8] : [-6, -8], 'marker-story');
     if (!st.phone) m.getElement().classList.add('phone-hide');
     movers.push({ m, geo: s.geo, ts: s.ts });
@@ -783,6 +783,60 @@ function wireFinder() {
     closePopovers();
     selectSettlement(sid, { fly: true });
   });
+}
+
+// ---------- village and town names, appearing as the map zooms in ----------
+// Larger places first: towns from zoom 9, villages progressively, every inhabited place from
+// about zoom 10.6. Names are plain DOM text (no map fonts are loaded), placed to the right of the
+// dot and dropped where they would run into another name, a hospital label, a village note
+// or one of the panels.
+function setupVillageNames() {
+  const everyday = new Map(TOWNS);                       // formal census spelling -> everyday English
+  const skip = new Set([...STORIES.map((st) => st.gr)]);
+  const hospNames = new Set(D.hosp.keys());
+  const places = D.S.filter((s) => s.population > 0 && !skip.has(s.name))
+    .map((s) => ({ s, text: everyday.get(s.name) || s.name_latin }))
+    .filter((p) => !hospNames.has(p.text) && p.text !== 'Ptolemais')
+    .sort((a, b) => b.s.population - a.s.population);
+  const layer = el('div', 'vnames geo-only');
+  layer.setAttribute('aria-hidden', 'true');
+  map.getContainer().append(layer);
+  const spans = new Map();
+  const minPop = (z) => (z < 9 ? Infinity : z < 9.6 ? 1500 : z < 10.1 ? 400 : z < 10.6 ? 100 : 1);
+  let queued = false;
+  const draw = () => {
+    queued = false;
+    const z = map.getZoom(), need = minPop(z);
+    const W = map.getContainer().clientWidth, H = map.getContainer().clientHeight;
+    const base = map.getContainer().getBoundingClientRect();
+    // boxes already taken by hospital labels and village notes
+    const taken = [...document.querySelectorAll('#map .hosp, #map .story, #titleblock, .tools, #key, #areas, #timestrip, .chips')].filter((e) => e.getClientRects().length).map((e) => {
+      const r = e.getBoundingClientRect(); return [r.left - base.left - 2, r.top - base.top - 2, r.right - base.left + 2, r.bottom - base.top + 2];
+    });
+    const shown = new Set();
+    if (need !== Infinity && !document.body.classList.contains('space-time')) {
+      for (const p of places) {
+        if (p.s.population < need) break;
+        const pt = map.project(p.s.geo);
+        if (pt.x < -20 || pt.y < -10 || pt.x > W + 20 || pt.y > H + 10) continue;
+        const w = p.text.length * 6.1 + 4, box = [pt.x + 4, pt.y - 8, pt.x + 6 + w, pt.y + 7];
+        if (taken.some((t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) continue;
+        taken.push(box);
+        let sp = spans.get(p.s.sid);
+        if (!sp) { sp = el('span', p.s.population >= 1500 ? 'vname town' : 'vname', p.text); spans.set(p.s.sid, sp); layer.append(sp); }
+        sp.style.transform = `translate(${(pt.x + 6).toFixed(1)}px, ${(pt.y - 8).toFixed(1)}px)`;
+        sp.hidden = false;
+        shown.add(p.s.sid);
+        if (shown.size >= 160) break;
+      }
+    }
+    for (const [sid, sp] of spans) if (!shown.has(sid)) sp.hidden = true;
+  };
+  const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
+  map.on('move', schedule);
+  map.on('moveend', schedule);
+  new MutationObserver(schedule).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  schedule();
 }
 
 // ---------- headline ----------
