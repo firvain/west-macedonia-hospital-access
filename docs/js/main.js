@@ -605,7 +605,6 @@ function setContextForSpace(space, { ringsLater = false } = {}) {
   if (!ringsLater) setRings(t);
   map.setPaintProperty('bg', 'background-color', t ? LAND : PAGE);
   document.body.classList.toggle('space-time', t);
-  $('tm-caption').hidden = !t;
   document.querySelector(`input[name="space"][value="${space}"]`).checked = true;
   $('chip-space').setAttribute('aria-pressed', String(t));
   $('chip-space').textContent = t ? 'Map' : 'Time map';

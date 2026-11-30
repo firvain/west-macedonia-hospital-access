@@ -233,10 +233,6 @@ input[type=range]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 2px var(--
 .credit a, .credit .linklike { color: var(--ink-3); }
 .credit-toggle { display: none; }
 
-.tm-caption { margin: 14px 0 0; padding: 2px 0 2px 12px; border-left: 2px solid var(--ink); font-family: var(--serif); font-size: 15px; line-height: 1.45; color: var(--ink-2); }
-.tm-caption b { color: var(--ink); }
-.tm-caption[hidden] { display: none; }
-
 /* ---------- dialogs ---------- */
 .dialog { padding: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--raised); color: var(--ink); width: min(680px, calc(100vw - 24px)); max-height: min(88vh, 900px); box-shadow: 0 10px 40px rgba(43, 36, 32, .25); }
 .dialog.wide { width: min(980px, calc(100vw - 24px)); }
@@ -318,8 +314,6 @@ td .gr { color: var(--ink-2); }
   .credit-toggle { display: block; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--border); background: var(--raised); font-family: var(--serif); font-style: italic; font-weight: 600; cursor: pointer; padding: 0; }
   #credit-text { display: none; background: var(--raised); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; max-width: calc(100vw - 60px); }
   .credit.open #credit-text { display: inline; }
-  .tm-caption { margin-top: 4px; font-size: 13px; line-height: 1.35; }
-  body.space-time .phone-deck { display: none; }
   .dialog.sheet { width: 100vw; max-width: 100vw; max-height: 92dvh; margin: auto 0 0; border-radius: 12px 12px 0 0; }
   .story .n { display: none; }
   .phone-hide { display: none !important; }
@@ -333,8 +327,6 @@ td .gr { color: var(--ink-2); }
   .hosp .sym, .swatches i, .phone-ramp i { forced-color-adjust: none; }
 }
 
-/* in the time map the explanation takes the place of the headline figures */
-body.space-time #headline, body.space-time #counts { display: none; }
 
 /* five dials (time map) */
 .hosp .dial-cap { display: none; font-family: var(--serif); font-style: italic; font-weight: 400; font-size: 12px; color: var(--ink-2); }
