@@ -113,7 +113,7 @@
   <nav class="chips" aria-label="More">
     <button type="button" class="chip" id="chip-key" aria-expanded="false" aria-controls="key">Key</button>
     <button type="button" class="chip" id="chip-find" aria-expanded="false" aria-controls="find-pop">Find</button>
-    <button type="button" class="chip" id="chip-space" aria-pressed="false">Time map</button>
+    <button type="button" class="chip" id="chip-space" aria-label="Switch to the time map">Time map</button>
     <button type="button" class="chip" id="chip-more">More</button>
   </nav>
 
@@ -151,7 +151,7 @@
         <button type="button" class="close" data-close aria-label="Close">×</button>
       </header>
       <div class="dialog-body prose">
-        <p>We worked out the quickest drive from each of the <span data-k="populated">534</span> inhabited villages and towns in Western Macedonia to its nearest hospital, then joined drives that share a road (an idea from moovel lab's <i>Roads to Rome</i>). The thicker the road, the more people depend on it to reach a hospital; the colour shows the minutes still to drive. The numbers are not traffic counts. They show how many people live along each road's way to the hospital, not how many drive it on a given day.</p>
+        <p>We worked out the quickest drive from each of the <span data-k="populated">534</span> inhabited places from the census (villages, towns and a few institutions such as monasteries) in Western Macedonia to its nearest hospital, then joined drives that share a road (an idea from moovel lab's <i>Roads to Rome</i>). The thicker the road, the more people depend on it to reach a hospital; the colour shows the minutes still to drive. The numbers are not traffic counts. They show how many people live along each road's way to the hospital, not how many drive it on a given day.</p>
         <p>Press Play and every village sets off at the same moment. Each moving dot stands for one village's drive, not a car, an ambulance or a person; a road appears, and grows wider, as the drives from further out pass along it. It shows how long the drives are, not real or live traffic.</p>
 
         <h3>How it was worked out</h3>
@@ -160,6 +160,7 @@
           <li>Speeds depend on the type of road and drop on bends and steep slopes (slopes from Copernicus height data). Dirt roads: 25&nbsp;km/h at most.</li>
           <li>The short stretch from a village to the nearest road is counted at walking pace (5&nbsp;km/h).</li>
           <li>Each village or town counts with the number of people who lived there at the 2021 census.</li>
+          <li>For each hospital and area we give the drive within which half of its people live and the one within which 9 in 10 live, not an average: most people live in the hospital towns, a few minutes away, so an average would mix them with the long drives from the villages and describe neither.</li>
           <li>On the time map each hospital sits at the centre of its own circle, all drawn to one scale (<span data-k="kmpm">0.55</span>&nbsp;km on the map for every minute of driving). Every village keeps its true direction from its hospital but is drawn as far out as its drive is long. The circles mark 30 and 60 minutes; a short dotted arc marks the longest drive. The five circles are moved apart so they do not overlap, so their positions only roughly follow the real map. Near Kastoria the road round the lake keeps about the same driving time while it changes direction, so on the time map it draws a ring around the town.</li>
         </ul>
 
@@ -178,8 +179,12 @@
         </ul>
 
         <h3>Sources and credits</h3>
-        <ul id="sources"></ul>
-        <p class="small">Map drawn with <a href="https://maplibre.org/">MapLibre</a> (BSD-3-Clause licence, <a href="vendor/maplibre-gl/LICENSE.txt">full text</a>). This page loads no outside map tiles or fonts and sets no cookies or trackers. Data prepared <span data-k="generated"></span>.</p>
+        <ul id="sources">
+          <li>Roads, hospitals, borders and lakes: OpenStreetMap contributors (Open Database Licence).</li>
+          <li>Villages, towns and the number of people living in each: Hellenic Statistical Authority (ELSTAT), 2021 census.</li>
+          <li>Heights, used for slopes in the road speeds: Copernicus digital elevation model.</li>
+        </ul>
+        <p class="small">Map drawn with <a href="https://maplibre.org/">MapLibre</a> (BSD-3-Clause licence, <a href="vendor/maplibre-gl/LICENSE.txt">full text</a>). This page loads no outside map tiles or fonts and sets no cookies or trackers.<span id="prepared" hidden> Data prepared <span data-k="generated"></span>.</span></p>
       </div>
     </div>
   </dialog>
@@ -195,6 +200,7 @@
         <ul class="downloads">
           <li>Villages and towns: <button type="button" class="linklike" id="csv-villages">standard CSV</button> · <button type="button" class="linklike" id="csv-villages-gr">for Excel with Greek settings (semicolons, decimal commas)</button></li>
           <li>Regional units, with a whole-region row: <button type="button" class="linklike" id="csv-areas">standard CSV</button> · <button type="button" class="linklike" id="csv-areas-gr">for Excel with Greek settings</button></li>
+          <li>Hospitals: <button type="button" class="linklike" id="csv-hosp">standard CSV</button> · <button type="button" class="linklike" id="csv-hosp-gr">for Excel with Greek settings</button></li>
         </ul>
         <details class="colguide">
           <summary>What each column means</summary>
@@ -211,6 +217,11 @@
               <tr><td>up_to_15_min … over_60_min</td><td>People whose drive falls in each band (15_to_30_min means more than 15, up to 30)</td><td>people</td></tr>
               <tr><td>more_than_30_min</td><td>People whose drive is more than 30 minutes</td><td>people</td></tr>
               <tr><td>percent_more_than_30_min</td><td>The same as a share of the row's people</td><td>%</td></tr>
+              <tr><td>hospital, inhabited_villages_and_towns</td><td>Hospital (by its town), and the inhabited villages and towns for which it is the nearest</td><td>–</td></tr>
+              <tr><td>half_of_people_within_min</td><td>Half of the row's people live within this drive (people counted village by village, sorted by drive)</td><td>minutes</td></tr>
+              <tr><td>nine_in_ten_within_min</td><td>9 in 10 of the row's people live within this drive</td><td>minutes</td></tr>
+              <tr><td>longest_drive_min</td><td>The longest drive of any inhabited place in the row</td><td>minutes</td></tr>
+              <tr><td>average_minutes_per_person</td><td>The average drive per person. Given for completeness: most people live in the hospital towns, so it hides the long drives</td><td>minutes</td></tr>
             </tbody>
           </table>
         </details>

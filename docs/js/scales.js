@@ -77,10 +77,11 @@ const nf = new Intl.NumberFormat('en-GB');
 export const fmt = (n) => nf.format(Math.round(n));
 export const pct = (x) => `${Math.round(x * 100)}%`;
 export const mins = (m) => String(Math.round(m));
-// "14–16 minutes" or "15 minutes"
+// "14–16 minutes", "15 minutes", or "under a minute" for the last stretch into a hospital town
 export function minRange(a, b) {
   const x = Math.round(a), y = Math.round(b);
-  return x === y ? `${x}` : `${x}–${y}`;
+  if (y === 0) return 'under a minute';
+  return x === y ? `${x} ${x === 1 ? 'minute' : 'minutes'}` : `${x}–${y} minutes`;
 }
 // Round for prose: nearest 1,000 above 10,000; nearest 100 above 1,000.
 export function roundNice(n) {

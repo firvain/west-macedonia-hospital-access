@@ -86,9 +86,12 @@ export function renderWidthLegend(container, zoom, peopleMax, hospital, force = 
   legendZoom = zoom;
   const samples = [100, 1000, 10000, peopleMax];
   const W = Math.max(220, Math.round(container.clientWidth || 250)), x0 = 2, x1 = 70;
-  let yy = 0;
+  // zoomed far in, the widest road would become a blob in the key: it is drawn at most 14 px wide
+  const CAP = 14;
+  let yy = 0, capped = false;
   const rows = samples.map((p) => {
-    const w = widthAt(p, zoom);
+    let w = widthAt(p, zoom);
+    if (w > CAP) { w = CAP; capped = true; }
     const h = Math.max(16, w + 5);
     const row = { p, w, cy: yy + h / 2 };
     yy += h;
@@ -102,6 +105,7 @@ export function renderWidthLegend(container, zoom, peopleMax, hospital, force = 
     svg.append(sv('text', { x: x1 + 12, y: r.cy + 4 }, label));
   }
   container.replaceChildren(svg);
+  if (capped) container.append(el('p', 'wl-note', 'The widest roads are drawn wider on the map at this zoom.'));
 }
 
 // ---------- by regional unit ----------
@@ -247,14 +251,21 @@ function buildTable(table, cols, rows, { sortable = false, initial = null } = {}
 }
 
 function unitRows(D) {
-  const rows = D.areas.map((a) => ({ area: a.area, people: a.people, within15: a.bands[0], b: a.bands.slice(1), over30: a.beyond(30) }));
-  const all = { area: 'Western Macedonia (whole region)', people: D.total, within15: 0, b: [0, 0, 0, 0], over30: 0, total: true };
+  const fig = (a) => ({ half: a.half, p90: a.p90, longestDrive: a.longestDrive, mean: a.mean });
+  const rows = D.areas.map((a) => ({ area: a.area, people: a.people, within15: a.bands[0], b: a.bands.slice(1), over30: a.beyond(30), ...fig(a) }));
+  const all = { area: 'Western Macedonia (whole region)', people: D.total, within15: 0, b: [0, 0, 0, 0], over30: 0, total: true, ...fig(D.regionSpread) };
   rows.forEach((r) => { all.within15 += r.within15; r.b.forEach((v, i) => { all.b[i] += v; }); all.over30 += r.over30; });
   rows.push(all);
   for (const r of rows) r.share30 = r.over30 / r.people;
   return rows;
 }
 
+// how long the drives are, instead of an average: half within, 9 in 10 within, the longest
+const SPREAD_COLS = [
+  { key: 'half', label: 'Half of its people within (min)', num: true },
+  { key: 'p90', label: '9 in 10 within (min)', num: true },
+  { key: 'longestDrive', label: 'Longest drive (min)', num: true },
+];
 export function renderTables(D) {
   const hospRows = [...D.hosp.values()].sort((a, b) => b.residents - a.residents);
   buildTable(document.getElementById('t-hosp'), [
@@ -262,7 +273,7 @@ export function renderTables(D) {
     { key: 'name', label: 'Name (Greek)', render: (r) => greekSpan(r.name, null) },
     { key: 'residents', label: 'People for whom it is nearest', num: true, render: (r) => fmt(r.residents) },
     { key: 'inhabited', label: 'Inhabited villages and towns', num: true },
-    { key: 'mean_minutes', label: 'Average drive (min)', num: true, render: (r) => (r.mean_minutes == null ? '–' : mins(r.mean_minutes)) },
+    ...SPREAD_COLS,
   ], hospRows);
 
   buildTable(document.getElementById('t-units'), [
@@ -274,6 +285,7 @@ export function renderTables(D) {
     { key: 'b2', label: '45–60 min', num: true, render: (r) => fmt(r.b[2]) },
     { key: 'b3', label: 'Over 60 min', num: true, render: (r) => fmt(r.b[3]) },
     { key: 'over30', label: 'More than 30 min away', num: true, render: (r) => `${fmt(r.over30)} (${pct(r.share30)})` },
+    ...SPREAD_COLS,
   ], unitRows(D));
 
   // village first, then the two things people look for: minutes and hospital
@@ -317,11 +329,18 @@ export function villageRows(D) {
   }
   return rows;
 }
+const SPREAD_CSV = ['half_of_people_within_min', 'nine_in_ten_within_min', 'longest_drive_min', 'average_minutes_per_person'];
+const spreadCells = (r) => [r.half, r.p90, r.longestDrive, r.mean];
 export function areaCsvRows(D) {
-  const rows = [['regional_unit', 'people_2021', 'up_to_15_min', '15_to_30_min', '30_to_45_min', '45_to_60_min', 'over_60_min', 'more_than_30_min', 'percent_more_than_30_min']];
+  const rows = [['regional_unit', 'people_2021', 'up_to_15_min', '15_to_30_min', '30_to_45_min', '45_to_60_min', 'over_60_min', 'more_than_30_min', 'percent_more_than_30_min', ...SPREAD_CSV]];
   for (const r of unitRows(D)) {
-    rows.push([r.total ? 'Western Macedonia (whole region)' : r.area, r.people, r.within15, ...r.b, r.over30, Math.round(r.share30 * 1000) / 10]);
+    rows.push([r.total ? 'Western Macedonia (whole region)' : r.area, r.people, r.within15, ...r.b, r.over30, Math.round(r.share30 * 1000) / 10, ...spreadCells(r)]);
   }
+  return rows;
+}
+export function hospitalCsvRows(D) {
+  const rows = [['hospital', 'name_greek', 'people_2021', 'inhabited_villages_and_towns', ...SPREAD_CSV]];
+  for (const h of [...D.hosp.values()].sort((a, b) => b.residents - a.residents)) rows.push([h.label, h.name, h.residents, h.inhabited, ...spreadCells(h)]);
   return rows;
 }
 export function wireCsv(getD) {
@@ -330,4 +349,6 @@ export function wireCsv(getD) {
   on('csv-villages-gr', (D) => download('villages-drive-to-hospital.csv', villageRows(D), true));
   on('csv-areas', (D) => download('regional-units-drive-to-hospital.csv', areaCsvRows(D), false));
   on('csv-areas-gr', (D) => download('regional-units-drive-to-hospital.csv', areaCsvRows(D), true));
+  on('csv-hosp', (D) => download('hospitals-drive-times.csv', hospitalCsvRows(D), false));
+  on('csv-hosp-gr', (D) => download('hospitals-drive-times.csv', hospitalCsvRows(D), true));
 }

@@ -42,7 +42,7 @@ kbd { font: inherit; font-size: 10px; padding: 0 3px; border: 1px solid var(--bo
 .maplibregl-ctrl-group button { width: 34px; height: 34px; }
 .maplibregl-ctrl-group button + button { border-top: 1px solid var(--border); }
 .maplibregl-ctrl-group button:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
-.maplibregl-ctrl-top-right { top: 56px; right: 8px; }
+.maplibregl-ctrl-top-right { top: 56px; right: 8px; z-index: 5; }
 .ctrl-home .maplibregl-ctrl-icon { display: grid; place-items: center; }
 .ctrl-home svg { width: 18px; height: 18px; }
 
@@ -64,6 +64,7 @@ kbd { font: inherit; font-size: 10px; padding: 0 3px; border: 1px solid var(--bo
 .hosp.pos-n .name { left: 50%; transform: translateX(-50%); bottom: calc(var(--hp) + 19px); }
 .hosp.pos-s .name { left: 50%; transform: translateX(-50%); top: calc(var(--hp) + 19px); }
 body.space-time .hosp .name { display: none; }   /* on the time map each dial has its caption below it */
+.hosp.nm-hidden .name { visibility: hidden; }
 
 /* labels drawn on the map */
 .lbl { pointer-events: none; white-space: nowrap; transition: opacity .5s; }
@@ -76,22 +77,25 @@ body.space-time .hosp .name { display: none; }   /* on the time map each dial ha
 .lbl-dial { text-align: center; font-family: var(--serif); font-size: 12px; line-height: 1.25; color: var(--ink-2); text-shadow: 0 0 2px var(--land), 0 0 3px var(--land); }
 .lbl-dial b { display: block; font-size: 14px; color: var(--ink); font-weight: 600; }
 .lbl-dial .stats { display: block; }
-.lbl-dial.compact .stats, .lbl-dial.compact .hw { display: none; }
 .lbl-sel { font-family: var(--serif); font-weight: 600; font-size: 13.5px; color: var(--ink); text-shadow: 0 0 2px var(--land), 0 0 3px var(--land), 0 0 4px var(--land); }
-.story { display: flex; align-items: flex-start; gap: 5px; padding: 3px; margin: -3px; border: 0; background: none; cursor: pointer; text-align: left; transition: opacity .5s; }
-.story .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 1.5px var(--land); margin-top: 5px; flex: none; }
-.story .t { font-family: var(--serif); font-size: 13.5px; font-weight: 600; color: var(--ink); line-height: 1.2; text-shadow: 0 0 2px var(--land), 0 0 3px var(--land), 0 0 4px var(--land); }
-.story.below { flex-direction: column; align-items: center; text-align: center; gap: 2px; }
-.story.below .dot { margin-top: 0; }
-.story.below.start { align-items: flex-start; text-align: left; }
-.story.flip { flex-direction: row-reverse; text-align: right; }
-.story .n { display: block; font-family: var(--serif); font-style: italic; font-weight: 400; font-size: 12px; color: var(--ink-2); max-width: 170px; white-space: normal; line-height: 1.25; }
+.story { position: relative; display: block; width: 13px; height: 13px; padding: 0; margin: 0; border: 0; background: none; cursor: pointer; text-align: left; transition: opacity .5s; }
+.story .dot { position: absolute; left: 3px; top: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 1.5px var(--land); }
+/* the name and note sit on whichever side of the dot is clear (set by tidyLabels) */
+.story .t { position: absolute; width: max-content; max-width: 190px; font-family: var(--serif); font-size: 13.5px; font-weight: 600; color: var(--ink); line-height: 1.2; text-shadow: 0 0 2px var(--land), 0 0 3px var(--land), 0 0 4px var(--land); }
+.story.pos-e .t { left: 15px; top: -1px; }
+.story.pos-w .t { right: 15px; top: -1px; text-align: right; }
+.story.pos-s .t { top: 13px; left: 50%; transform: translateX(-50%); text-align: center; }
+.story.pos-s-start .t { top: 13px; left: -1px; }
+.story.pos-s-end .t { top: 13px; right: -1px; text-align: right; }
+.story.pos-n .t { bottom: 13px; left: 50%; transform: translateX(-50%); text-align: center; }
+.story .n { display: block; font-family: var(--serif); font-style: italic; font-weight: 400; font-size: 12px; color: var(--ink-2); white-space: normal; line-height: 1.25; }
 .story .n2 { display: none; }
 body.space-time .story .n { display: none; }
 body.space-time .story .n2 { display: block; font-family: var(--serif); font-style: italic; font-weight: 400; font-size: 12px; color: var(--ink-2); }
 .story.tucked, .story.clash, .lbl-ring.clash, .lbl-dial.clash, .callout.tucked { visibility: hidden; }
 .callout { width: 190px; font-family: var(--serif); font-style: italic; font-size: 13.5px; line-height: 1.3; color: var(--ink); pointer-events: none; transition: opacity .5s; text-shadow: 0 0 2px var(--page), 0 0 3px var(--page); }
 .callout b { font-style: normal; font-weight: 600; }
+.callout.right { text-align: right; }
 #map .maplibregl-marker { z-index: 1; }
 #map .marker-hosp { z-index: 3; }
 #map .marker-story { z-index: 2; }
@@ -115,6 +119,7 @@ body:not(.rings-on) .lbl-ring { opacity: 0; visibility: hidden; }
 .tip dt { color: var(--ink-3); }
 .tip dd { margin: 0; color: var(--ink); }
 .tip .t-hint { margin-top: 6px; font-size: 12px; color: var(--ink-3); }
+.tip .t-spread { margin: 6px 0 0; color: var(--ink); }
 
 /* ---------- panels on the paper (opaque, so nothing on the map shows through) ---------- */
 .titleblock, .key, .areas { background: var(--page); border-radius: 10px; padding: 8px 10px; }
@@ -179,6 +184,7 @@ body.find-open .selcard { display: none; }
 .swatch-ticks span:nth-child(4) { left: 60%; }
 .swatch-ticks span:nth-child(5) { left: 80%; transform: translateX(-8px); }
 .width-legend svg { display: block; width: 100%; height: auto; }
+.wl-note { margin: 2px 0 0; font-size: 11.5px; color: var(--ink-3); }
 .width-legend text { fill: var(--ink-2); font-size: 11.5px; font-variant-numeric: tabular-nums; font-family: var(--sans); }
 .key-rings { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--ink-2); }
 .key-rings span { display: inline-flex; align-items: center; gap: 5px; }
@@ -252,6 +258,11 @@ input[type=range]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 2px var(--
 .counter b { color: var(--ink); font-weight: 600; white-space: nowrap; }
 
 .chips { display: none; }
+
+/* controls that cannot work yet (loading) or at all (loading failed) */
+button:disabled, input:disabled { cursor: not-allowed; }
+.tbtn:disabled, .play:disabled, .chip:disabled, .seg input:disabled + span, input[type=range]:disabled { opacity: .45; }
+body.controls-off .knob { opacity: .45; }
 
 /* credits */
 .credit { position: fixed; z-index: 11; right: 16px; bottom: 2px; font-size: 11px; color: var(--ink-3); text-shadow: 0 0 3px var(--page); }
@@ -344,7 +355,7 @@ td .gr { color: var(--ink-2); }
   .key { left: 8px; right: 8px; width: auto; bottom: calc(var(--strip-h) + 60px + env(safe-area-inset-bottom)); padding: 12px 14px; background: var(--raised); border: 1px solid var(--border); border-radius: 8px; display: none; max-height: 55vh; overflow: auto; }
   .key.open { display: block; }
   .selcard { left: 8px; right: 8px; width: auto; top: auto; bottom: calc(var(--strip-h) + 60px + env(safe-area-inset-bottom)); }
-  body.key-open .selcard { display: none; }
+  body.key-open .selcard, body.credit-open .selcard { display: none; }
   .close.small { width: 44px; height: 44px; right: 0; top: 0; }
   .timestrip { left: 0; right: 0; transform: none; width: auto; min-width: 0; bottom: calc(52px + env(safe-area-inset-bottom)); border-radius: 0; border-left: 0; border-right: 0;
     grid-template-columns: auto 1fr; grid-template-rows: 50px auto; height: var(--strip-h); padding: 6px 14px 4px 10px; row-gap: 0; }
@@ -369,8 +380,10 @@ td .gr { color: var(--ink-2); }
   input[type=range] { height: 44px; }
   input[type=range]::-webkit-slider-runnable-track, input[type=range]::-webkit-slider-thumb { height: 44px; }
   input[type=range]::-moz-range-track, input[type=range]::-moz-range-thumb { height: 44px; }
-  .story { position: relative; }
-  .story::after { content: ''; position: absolute; inset: -7px -4px; }
+  .story::after { content: ''; position: absolute; inset: -16px; }
+  /* the slider's line stays over the curve, so it never runs through the tick labels */
+  input[type=range]::-webkit-slider-thumb { background-size: 2px 30px; background-position: center top; }
+  input[type=range]::-moz-range-thumb { background-size: 2px 30px; background-position: center top; }
 }
 /* phone held sideways: one compact row for the strip */
 @media (max-height: 500px) and (min-width: 560px) {
@@ -386,6 +399,12 @@ td .gr { color: var(--ink-2); }
   .key, .selcard, .find-pop { bottom: calc(var(--strip-h) + 58px); max-height: calc(100vh - var(--strip-h) - 120px); overflow: auto; }
   /* panels sit right of the "i" button and left of the zoom buttons */
   .key, .selcard { left: 60px; right: auto; width: 380px; }
+  /* the key in two columns, so it fits without scrolling */
+  .key { right: 72px; width: auto; }
+  .key.open { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; align-content: start; }
+  .key .key-block + .key-block { margin-top: 0; }
+  .key .key-block { margin-bottom: 6px; }
+  .key .key-time, .key .invite { grid-column: 1 / -1; }
 }
 
 @media (prefers-reduced-motion: reduce) {

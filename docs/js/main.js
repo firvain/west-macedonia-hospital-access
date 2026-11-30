@@ -1,6 +1,6 @@
 // Roads to the hospital: map wiring.
 import * as maplibregl from '../vendor/maplibre-gl/maplibre-gl.mjs';
-import { loadCore, prepare, layoutTimeMap, reachedAt, routeFrom, catchmentOf, routeLengthKm, prepareJourneys, drawnCoords, travellerAt, passedAt, arc, toKm, fromKm } from './data.js';
+import { loadCore, prepare, layoutTimeMap, ARRANGEMENTS, pxPerKmAt, reachedAt, routeFrom, catchmentOf, routeLengthKm, prepareJourneys, drawnCoords, travellerAt, passedAt, arc, toKm, fromKm } from './data.js';
 import { PASSED, PEOPLE_REF, widthExpr, colorExpr, colorAt, fmt, pct, mins, minRange } from './scales.js';
 import { el, greekSpan, showTip, hideTip, tipShown, nameNode, makeSpark, renderSwatches, renderWidthLegend, makeAreas, wireDialog, renderSources, renderTables, wireCsv } from './ui.js';
 import { createMorph } from './morph.js';
@@ -11,9 +11,6 @@ const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const phone = window.matchMedia('(max-width: 720px), (max-height: 500px)');
 const noHover = window.matchMedia('(hover: none)');
 const portrait = window.matchMedia('(orientation: portrait)');
-// the dials stack into a column only on an upright phone
-// dial arrangement for the time map: a column on an upright phone, a row on one held sideways
-const tallLayout = () => (phone.matches ? (portrait.matches ? true : 'wide') : false);
 
 const INK = '#2b2420', LAND = '#f6f1e8', PAGE = '#ebe5d9', PAPER = '#fbf8f2', ISO_INK = '#8a7f73';
 const REGION_BOUNDS = [[20.775, 39.83], [22.195, 40.943]];
@@ -25,22 +22,42 @@ const LAKES = [
   { text: 'Lake Vegoritida', at: [21.86, 40.79] },
 ];
 const LAKES_ALONG = [{ match: 'Polyfytos', text: 'Lake Polyfytos' }];
-// quiet names of the four regional units, placed in open country inside each unit
+// quiet names of the four regional units: a few spots in open country inside each unit, the
+// first one clear of everything else is used
 const UNIT_LABELS = [
-  { unit: 'Kozani', at: [21.98, 40.45] },
-  { unit: 'Kastoria', at: [21.2, 40.62] },
-  { unit: 'Florina', at: [21.62, 40.85] },
-  { unit: 'Grevena', at: [21.3, 39.93] },
+  { unit: 'Kozani', at: [[21.98, 40.45], [22.04, 40.17], [21.62, 40.33], [21.9, 40.6]] },
+  { unit: 'Kastoria', at: [[21.2, 40.62], [21.1, 40.44], [21.36, 40.69], [21.0, 40.55]] },
+  { unit: 'Florina', at: [[21.62, 40.85], [21.75, 40.68], [21.38, 40.84], [21.55, 40.72]] },
+  { unit: 'Grevena', at: [[21.3, 39.93], [21.55, 39.96], [21.15, 40.08], [21.45, 40.15], [21.05, 40.04]] },
 ];
-const CALLOUT_AT = [20.97, 39.94];
+// the Grevena note: spots in the empty paper round the region; `place` says which corner or
+// side of the note sits on the spot, `w` its width in px
+const CALLOUT_SPOTS = [
+  { at: [20.97, 39.94], place: 'tr', w: 190 },
+  { at: [20.97, 39.97], place: 'tr', w: 150 },
+  { at: [20.93, 39.88], place: 'tr', w: 250 },
+  { at: [20.79, 40.12], place: 'r', w: 200 },
+  { at: [20.76, 40.3], place: 'r', w: 230 },
+  { at: [20.74, 40.47], place: 'r', w: 300 },
+  { at: [20.74, 40.5], place: 'br', w: 300 },
+  { at: [21.25, 39.84], place: 'tr', w: 300 },
+  { at: [21.95, 39.88], place: 'tl', w: 200 },
+  { at: [22.17, 40.08], place: 'tl', w: 180 },
+  { at: [22.2, 40.55], place: 'tl', w: 170 },
+];
+const PLACE_SHIFT = { tl: '0,0', tr: '-100%,0', bl: '0,-100%', br: '-100%,-100%', l: '0,-50%', r: '-100%,-50%' };
 // census "places" that are institutions, not villages: kept in the data and table, not named on the map
 const NOT_A_VILLAGE = /^(Ιερά )?Μονή|Νοσοκομείο|Ξενοδοχείο|^Ζ\.Ε\.Π\./;
 
 const state = {
   T: 102, max: 102, space: 'geo', playing: false, raf: 0, timer: 0, ready: false,
   sel: null, hoverFid: null, hoverSid: null, morphing: false, pendingSpace: null,
-  untouched: true,        // the full network as loaded
+  untouched: true,        // the full network as loaded: the bars show 30 minutes until the visitor moves time
   returnView: null,       // the view to go back to when a found village is closed
+  flyBack: null,          // the view the map is easing back to, while it does
+  framed: true,           // the view is the standard framing of the region or the time map
+  selOpener: null,        // what opened the selection, for focus when its card is closed
+  ppk: 3,                 // screen pixels per km of the time map, at its fitted zoom
 };
 let map, D, spark, areasUI;
 const empty = { type: 'FeatureCollection', features: [] };
@@ -122,12 +139,7 @@ function ringsFC() {
   }
   return { type: 'FeatureCollection', features: feats };
 }
-const unitLabelAt = (u) => UNIT_LABELS.find((x) => x.unit === u).at;
-function leaderFC() {
-  // from the Grevena note to just below the Grevena unit's name
-  const [lon, lat] = unitLabelAt('Grevena');
-  return { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[lon - 0.04, lat - 0.012], CALLOUT_AT] } };
-}
+const leaderFC = (a, b) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [a, b] } });
 
 // A road is drawn unless its feature-state says otherwise (so the full network needs no state).
 const DRAWN = ['!=', ['feature-state', 'drawn'], false];
@@ -144,7 +156,7 @@ function buildStyle(raw) {
       region: { type: 'geojson', data: raw.region },
       units: { type: 'geojson', data: raw.units },
       lakes: { type: 'geojson', data: raw.lakes },
-      leader: { type: 'geojson', data: leaderFC() },
+      leader: { type: 'geojson', data: empty },
       rings: { type: 'geojson', data: ringsFC() },
       flows: { type: 'geojson', data: flowsFC('geo') },
       part: { type: 'geojson', data: empty },
@@ -242,7 +254,8 @@ function applyT() {
   map.getSource('trav').setData(travellersFC());
   renderCounter(T);
   spark.set(T);
-  areasUI.set(T >= state.max ? 30 : Math.floor(T), T >= state.max);
+  // the bars follow the slider once the visitor has played or moved it, including at the end
+  areasUI.set(state.untouched ? 30 : Math.floor(T), state.untouched);
   updatePlayButton();
   if (state.sel?.type === 'settlement') {
     const note = $('sel-body').querySelector('.note');
@@ -347,7 +360,7 @@ function setSelPoint(s) {
     const w = el('div'); w.setAttribute('aria-hidden', 'true'); w.append(e);
     const m = new maplibregl.Marker({ element: w, anchor: 'bottom', offset: [0, -9] }).setLngLat(state.space === 'time' ? s.ts : s.geo).addTo(map);
     m.getElement().classList.add('marker-story');
-    selLabel = { m, geo: s.geo, ts: s.ts };
+    selLabel = { m, geo: s.geo, ts: () => s.ts };
     movers.push(selLabel);
   }
 }
@@ -357,10 +370,16 @@ function showCard(nodes) {
   $('selection').hidden = false;
   invalidatePanels();
 }
+// what had focus when something was selected (inside the card itself does not count)
+function noteOpener() {
+  const a = document.activeElement;
+  state.selOpener = a && a !== document.body && !a.closest('#selection') ? a : null;
+}
 function selectSettlement(sid, { fly = false } = {}) {
   const s = D.S[sid];
   if (!s || s.startFid < 0) return;
   closePopovers();
+  noteOpener();
   const fids = routeFrom(D.F, s.startFid);
   state.sel = { type: 'settlement', sid, fids: new Set(fids) };
   updateHlFilter(); setDim(true); setSelPoint(s); refreshTravellers();
@@ -372,21 +391,32 @@ function selectSettlement(sid, { fly = false } = {}) {
   note.hidden = state.T >= s.minutes;
   showCard([nameNode(s.name_latin, s.name, 's-name'), p1, p2, note]);
   if (fly) {
-    if (!state.returnView) state.returnView = { center: map.getCenter(), zoom: map.getZoom() };
-    const pts = fids.flatMap((fid) => (state.space === 'time' ? D.F[fid].ts : D.F[fid].coords));
-    const b = pts.reduce((bb, c) => bb.extend(c), new maplibregl.LngLatBounds(pts[0], pts[0]));
-    map.fitBounds(b, { padding: fitPadding(phone.matches ? 110 : 48), maxZoom: 11, duration: reduceMotion.matches ? 0 : 900 });
+    // while the map is still easing back from an earlier card, the view to return to is where it is going
+    if (!state.returnView) state.returnView = state.flyBack && map.isMoving() ? state.flyBack : { center: map.getCenter(), zoom: map.getZoom(), framed: state.framed };
+    frameSelection(reduceMotion.matches ? 0 : 900);
   }
+}
+// fit the selected drive (or area) into the free part of the screen
+function frameSelection(duration) {
+  const sel = state.sel;
+  if (!sel) return;
+  const pts = [...sel.fids].flatMap((fid) => (state.space === 'time' ? D.F[fid].ts : D.F[fid].coords));
+  if (!pts.length) return;
+  const b = pts.reduce((bb, c) => bb.extend(c), new maplibregl.LngLatBounds(pts[0], pts[0]));
+  state.framed = false;
+  map.fitBounds(b, { padding: fitPadding(phone.matches ? 110 : 48, { label: sel.type === 'settlement' }), maxZoom: 11, duration });
 }
 function selectLine(fid) {
   const f = D.F[fid];
+  noteOpener();
   const set = new Set(catchmentOf(D.F, fid));
   state.sel = { type: 'line', fid, fids: set };
   updateHlFilter(); setDim(true); setSelPoint(null); refreshTravellers();
   const n = D.S.filter((s) => s.population > 0 && s.startFid >= 0 && set.has(s.startFid)).length;
   const ppl = `${fmt(f.people)} ${f.people === 1 ? 'person' : 'people'}`;
   const p1 = el('p');
-  p1.append(el('strong', null, `${minRange(f.t0, f.t1)} minutes`), ` from ${f.hospital} hospital. `);
+  const range = minRange(f.t0, f.t1);
+  p1.append(el('strong', null, range[0].toUpperCase() + range.slice(1)), ' from the hospital. ');
   if (f.cls === 'access') {
     const s = D.S.find((x) => x.code === f.code);
     p1.append(`This is the short stretch from ${s ? s.name_latin : 'the village'} to the nearest road, counted at walking pace.`);
@@ -395,14 +425,17 @@ function selectLine(fid) {
   }
   showCard([el('div', 's-name', `This road is on the way to ${f.hospital} hospital for ${ppl}`), p1]);
 }
+// "Half of its people are within 2 minutes, and 9 in 10 within 26. Longest drive: 81 minutes."
+const spreadText = (h) => `Half of its people are within ${h.half} ${h.half === 1 ? 'minute' : 'minutes'}, and 9 in 10 within ${h.p90}. Longest drive: ${h.longestDrive} minutes.`;
 function selectHospital(label) {
   const h = D.hosp.get(label);
+  noteOpener();
   const fids = D.F.filter((f) => f.hospital === label).map((f) => f.fid);
   state.sel = { type: 'hospital', label, fids: new Set(fids) };
   updateHlFilter(); setDim(true); setSelPoint(null); refreshTravellers();
   const p1 = el('p');
-  p1.append('Nearest hospital for ', el('strong', null, `${fmt(h.residents)} people`), ` in ${h.inhabited} inhabited villages and towns. Average drive: `, el('strong', null, `${mins(h.mean_minutes)} minutes`), '.');
-  showCard([nameNode(`${label} hospital`, h.name, 's-name'), p1]);
+  p1.append('Nearest hospital for ', el('strong', null, `${fmt(h.residents)} people`), ` in ${h.inhabited} inhabited villages and towns.`);
+  showCard([nameNode(`${label} hospital`, h.name, 's-name'), p1, el('p', null, spreadText(h))]);
 }
 function clearSelection() {
   if (!state.sel) return;
@@ -411,9 +444,22 @@ function clearSelection() {
   $('selection').hidden = true;
   invalidatePanels();
   if (state.returnView) {
-    map.easeTo({ ...state.returnView, duration: reduceMotion.matches ? 0 : 700 });
+    const rv = state.returnView;
     state.returnView = null;
+    state.flyBack = rv;
+    state.framed = rv.framed;
+    map.easeTo({ center: rv.center, zoom: rv.zoom, duration: reduceMotion.matches ? 0 : 700 });
+    map.once('moveend', () => { if (state.flyBack === rv) state.flyBack = null; });
   }
+}
+// closing the card with its button: focus goes back to what opened the selection, or to the map
+function closeCard() {
+  const back = state.selOpener;
+  state.selOpener = null;
+  clearSelection();
+  hideTip();
+  if (back && document.contains(back) && back.getClientRects().length && !back.disabled) back.focus();
+  else map.getCanvas().focus();
 }
 
 // ---------- hover ----------
@@ -473,7 +519,7 @@ function tipForFlow(fid) {
   const head = el('div');
   const key = el('span', 't-key'); key.style.background = colorAt((f.t0 + f.t1) / 2);
   const ppl = `${fmt(f.people)} ${f.people === 1 ? 'person' : 'people'}`;
-  head.append(key, `This road is on the way to ${f.hospital} hospital for `, el('span', 't-big', ppl), `, ${minRange(f.t0, f.t1)} minutes away.`);
+  head.append(key, `This road is on the way to ${f.hospital} hospital for `, el('span', 't-big', ppl), `, ${minRange(f.t0, f.t1)} away.`);
   if (f.cls === 'access') {
     const s = D.S.find((x) => x.code === f.code);
     head.append(` It is the short stretch from ${s ? s.name_latin : 'the village'} to the nearest road, counted at walking pace.`);
@@ -495,9 +541,8 @@ function tipForHospital(h) {
   const row = (k, v) => dl.append(el('dt', null, k), el('dd', null, v));
   row('Nearest hospital for', `${fmt(h.residents)} people (${pct(h.residents / D.total)})`);
   row('Inhabited villages and towns', String(h.inhabited));
-  row('Average drive', `${mins(h.mean_minutes)} min`);
   const g = greekSpan(h.name);
-  return [nameNode(`${h.label} hospital`, null), g, dl, el('div', 't-hint', 'Click to show the area it serves.')];
+  return [nameNode(`${h.label} hospital`, null), g, dl, el('p', 't-spread', spreadText(h)), el('div', 't-hint', 'Click to show the area it serves.')];
 }
 
 function wireMapEvents() {
@@ -520,6 +565,16 @@ function wireMapEvents() {
     });
   });
   canvas.addEventListener('mouseleave', () => { queued = null; setHover(null); hideTip(); canvas.style.cursor = ''; });
+  // A drag that starts on the map and ends over a panel: MapLibre only hears a release inside the
+  // map, so its pan would stay on. The release is passed on to the map.
+  let downOnMap = false;
+  canvas.addEventListener('mousedown', () => { downOnMap = true; });
+  window.addEventListener('mouseup', (ev) => {
+    if (!downOnMap) return;
+    downOnMap = false;
+    if (map.getContainer().contains(ev.target)) return;
+    canvas.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, clientX: ev.clientX, clientY: ev.clientY, button: ev.button, view: window }));
+  }, true);
   map.on('click', (e) => {
     if (state.morphing || onMarker(e.originalEvent)) return;
     closePopovers();
@@ -529,7 +584,10 @@ function wireMapEvents() {
     if (hit.kind === 'sett') selectSettlement(hit.id); else selectLine(hit.id);
     if (noHover.matches) setHover(null);
   });
-  map.on('movestart', () => { if (noHover.matches) hideTip(); });
+  map.on('movestart', (e) => {
+    if (noHover.matches) hideTip();
+    if (e.originalEvent) state.framed = false;   // the visitor moved the map: no longer the standard framing
+  });
   map.on('zoomend', () => {
     renderWidthLegend($('width-legend'), map.getZoom(), D.peopleMax, D.peopleMaxHospital);
     requestAnimationFrame(declutter);
@@ -626,7 +684,7 @@ function addMarkers() {
     const b = el('button', `hosp pos-${side}`);
     b.dataset.side = side;
     b.type = 'button';
-    b.setAttribute('aria-label', `${h.label} hospital: nearest hospital for ${fmt(h.residents)} people, average drive ${mins(h.mean_minutes)} minutes. Select to show the area it serves.`);
+    b.setAttribute('aria-label', `${h.label} hospital: nearest hospital for ${fmt(h.residents)} people. ${spreadText(h)} Select to show the area it serves.`);
     const sym = el('span', 'sym'); sym.setAttribute('aria-hidden', 'true');
     const nm = el('span', 'name', h.label); nm.setAttribute('aria-hidden', 'true');
     b.append(sym, nm);
@@ -644,19 +702,23 @@ function addMarkers() {
   }
   for (const l of LAKES) marker(wrap(el('div', 'lbl lbl-lake', l.text), 'geo-only phone-hide'), l.at, l.anchor || 'center');
   for (const l of LAKES_ALONG) lakeNameAlong(l);
-  for (const u of UNIT_LABELS) marker(wrap(el('div', 'lbl lbl-unit', `${u.unit} unit`), 'geo-only phone-hide unit-wrap'), u.at);
+  for (const u of UNIT_LABELS) {
+    const e = el('div', 'lbl lbl-unit', `${u.unit} unit`);
+    unitLabels.push({ u, e, m: marker(wrap(e, 'geo-only phone-hide unit-wrap'), u.at[0]), spot: 0 });
+  }
 
   // two villages that carry the story: the furthest, and the largest place over 30 minutes
   const pop = D.S.filter((s) => s.population > 0);
   const gramos = pop.reduce((a, s) => (s.minutes > a.minutes ? s : a), pop[0]);
   const deskati = pop.filter((s) => s.minutes > 30).reduce((a, s) => (s.population > a.population ? s : a));
   const storyDefs = [
-    { s: gramos, below: true, keep: true, note: `furthest village, ${mins(gramos.minutes)} min` },
-    { s: deskati, below: false, keep: false, note: `largest town more than 30 min away: ${fmt(deskati.population)} people, ${mins(deskati.minutes)} min` },
+    { s: gramos, keep: true, places: ['s', 's-start', 's-end', 'w', 'n', 'e'], note: `furthest village, ${mins(gramos.minutes)} min` },
+    { s: deskati, keep: false, places: ['e', 'w', 'n', 's', 's-start', 's-end'], note: `largest town more than 30 min away: ${fmt(deskati.population)} people, ${mins(deskati.minutes)} min` },
   ];
   for (const st of storyDefs) {
     const s = st.s;
-    const b = el('button', 'story');
+    // the button is the dot; its name and note are placed round it on whichever side is clear
+    const b = el('button', `story pos-${st.places[0]}`);
     b.type = 'button';
     b.setAttribute('aria-label', `${s.name_latin}: ${mins(s.minutes)} minutes' drive to ${s.hospital} hospital, ${fmt(s.population)} people. Show its drive.`);
     const t = el('span', 't', s.name_latin);
@@ -666,117 +728,229 @@ function addMarkers() {
     b.addEventListener('click', (ev) => { ev.stopPropagation(); hideTip(); selectSettlement(s.sid); });
     b.addEventListener('mouseenter', () => { const r = dot.getBoundingClientRect(); showTip(tipForSett(s.sid), r.right, r.bottom); });
     b.addEventListener('mouseleave', hideTip);
-    if (st.below) b.classList.add('below');
     if (st.keep) b.classList.add('keep-note');
-    // the marker positions a wrapper; the button inside may be nudged sideways to dodge panels
-    const holder = el('div'); holder.append(b);
-    const m = st.below ? marker(holder, s.geo, 'top', [3, -4], 'marker-story') : marker(holder, s.geo, 'top-left', [-6, -8], 'marker-story');
-    if (!st.keep) m.getElement().classList.add('phone-hide');
-    stories.push({ b, m, s, below: st.below });
+    const m = marker(b, s.geo, 'center', [0, 0], 'marker-story');
+    if (!st.keep) b.classList.add('phone-hide');
+    stories.push({ b, m, s, places: st.places, keep: st.keep });
     movers.push({ m, geo: s.geo, ts: () => s.ts });
   }
 
-  // Grevena note, set in the empty paper south-west of the region, pointing at the unit's name
+  // Grevena note, set in the empty paper round the region, with a thin line to the unit's name
   const g = D.areas.find((a) => a.area === 'Grevena');
   const c = el('div', 'callout');
   c.append(el('b', null, 'Grevena regional unit: '), `about ${Math.round((g.beyond(30) / g.people) * 10)} in 10 people live more than 30 minutes from a hospital.`);
-  marker(wrap(c, 'geo-only phone-hide callout-wrap'), CALLOUT_AT, 'top-right', [4, -2]);
+  callout = { c, m: marker(wrap(c, 'geo-only phone-hide callout-wrap'), CALLOUT_SPOTS[0].at, 'top-left'), spot: -1 };
   const c2 = c.cloneNode(true);
   marker(wrap(c2, 'geo-only phone-only-callout'), [21.45, 39.8], 'top', [0, 4]);
   buildTimeMarkers();
   map.on('move', queueTidy);
+  map.on('moveend', () => { lastTidy = 0; queueTidy(); });
   queueTidy();
 }
 
-// ring labels on their circles, and each dial's caption below it
+// ---------- the time map's labels ----------
+// Each dial has its rings' labels and a two-line caption directly under it. The layout keeps room
+// for the captions: it is planned at the scale the time map will be shown at, which depends on the
+// layout, so plan, fit, and plan again until the scale settles.
+let capEls = new Map(), ringEls = [];
 function buildTimeMarkers() {
   for (const m of timeMarkers) m.remove();
-  timeMarkers = [];
+  timeMarkers = []; capEls = new Map(); ringEls = [];
   for (const [label, d] of D.dials) {
     for (const m of d.rings) {
-      timeMarkers.push(marker(wrap(el('div', 'lbl lbl-ring', `${m} min`), 'time-only'), fromKm([d.centreKm[0], d.centreKm[1] + m * D.kmPerMin]), 'center'));
+      const e = el('div', 'lbl lbl-ring', `${m} min`);
+      const mk = marker(wrap(e, 'time-only'), d.centre, 'center');
+      timeMarkers.push(mk); ringEls.push({ label, m, e, mk });
     }
-    const h = D.hosp.get(label);
     const cap = el('div', 'lbl lbl-dial');
     cap.dataset.dial = label;
-    const name = el('b', null, label); name.append(el('span', 'hw', ' hospital'));
-    cap.append(name, el('span', 'stats', `${fmt(h.residents)} people · longest drive ${mins(d.longest)} min`));
-    timeMarkers.push(marker(wrap(cap, 'time-only'), fromKm([d.centreKm[0], d.centreKm[1] - d.rKm]), 'top', [0, 4]));
+    const st = el('span', 'stats');
+    cap.append(el('b', null, `${label} hospital`), st);
+    const mk = marker(wrap(cap, 'time-only'), d.centre, 'top');
+    timeMarkers.push(mk); capEls.set(label, { cap, st, mk });
+  }
+  captionTexts();
+}
+// the second line: "79,748 people · 9 in 10 within 26 min", or on small screens "9 in 10 within 26 min"
+function captionTexts(short = phone.matches) {
+  for (const [l, c] of capEls) {
+    const h = D.hosp.get(l);
+    c.st.textContent = short ? `9 in 10 within ${h.p90} min` : `${fmt(h.residents)} people · 9 in 10 within ${h.p90} min`;
   }
 }
+function placeTimeMarkers(ppk) {
+  for (const [l, c] of capEls) {
+    const d = D.dials.get(l);
+    c.mk.setLngLat(fromKm([d.centreKm[0], d.centreKm[1] - d.capDepth]));
+  }
+  for (const r of ringEls) {
+    const d = D.dials.get(r.label), rKm = r.m * D.kmPerMin, rpx = rKm * ppk;
+    r.e.textContent = rpx >= 34 ? `${r.m} min` : String(r.m);
+    // a 30-minute circle too small to carry its label (with the 60 above it) gets it just outside, on the right
+    if (r.m === 30 && d.rings.includes(60) && rpx < 18) {
+      r.mk.setLngLat(fromKm([d.centreKm[0] + rKm, d.centreKm[1]]));
+      r.e.style.transform = 'translateX(calc(50% + 3px))';
+    } else {
+      r.mk.setLngLat(fromKm([d.centreKm[0], d.centreKm[1] + rKm]));
+      r.e.style.transform = '';
+    }
+  }
+}
+const layoutChoice = new Map();   // screen size -> the arrangement and caption length chosen for it
+function relayoutTimeMap() {
+  const pad = fitPadding(24, { ignoreCard: true });
+  const measure = (short) => { captionTexts(short); return new Map([...capEls].map(([l, c]) => [l, { w: c.cap.offsetWidth || 200, h: c.cap.offsetHeight || 34 }])); };
+  // plan, fit and plan again until the scale settles
+  const settle = (arrangement, cap, ppk, steps = 6) => {
+    for (let i = 0; i < steps; i++) {
+      layoutTimeMap(D, { arrangement, pxPerKm: ppk, cap, boundsOnly: true });
+      const cam = map.cameraForBounds(D.dialBounds, { padding: pad, maxZoom: 11 });
+      if (!cam) break;
+      const next = pxPerKmAt(cam.zoom), done = Math.abs(next - ppk) / ppk < 0.01;
+      ppk = next;
+      if (done) break;
+    }
+    return ppk;
+  };
+  const key = `${innerWidth}x${innerHeight}|${phone.matches}`;
+  let choice = layoutChoice.get(key);
+  if (!choice) {
+    // the arrangement that lets the dials be drawn largest (a quick estimate for each, the real
+    // geography winning near-ties); full captions unless short ones make the dials clearly larger
+    const pick = (short) => {
+      // each estimate starts from the scale at which the whole region would fill the screen
+      const cap = measure(short), z = map.cameraForBounds(REGION_BOUNDS, { padding: pad })?.zoom ?? 8, start = pxPerKmAt(z) * 0.8;
+      let best = 0, bestPpk = settle(0, cap, start, 6);
+      for (let a = 1; a < ARRANGEMENTS.length; a++) { const v = settle(a, cap, start, 6); if (v > bestPpk * 1.06) { best = a; bestPpk = v; } }
+      return { short, best, ppk: bestPpk };
+    };
+    choice = pick(true);
+    if (!phone.matches) { const full = pick(false); if (choice.ppk <= full.ppk * 1.15) choice = full; }
+    layoutChoice.set(key, choice);
+  }
+  const cap = measure(choice.short);
+  const ppk = settle(choice.best, cap, choice.ppk);
+  state.ppk = ppk; state.arrangement = choice.best; state.shortCaptions = choice.short;
+  // planned with slightly bigger captions than needed, so the room is still there after the last fit
+  layoutTimeMap(D, { arrangement: choice.best, pxPerKm: ppk * 0.97, cap });
+  map.getSource('rings').setData(ringsFC());
+  placeTimeMarkers(ppk);
+}
 
-// Notes and quiet names must never sit under a panel or off the screen: the Deskati note tries
-// the other side of its dot first; otherwise a note is hidden cleanly. Runs once per frame at most.
-let tidyQueued = false, leaderShown = null;
-function queueTidy() { if (!tidyQueued) { tidyQueued = true; requestAnimationFrame(tidyLabels); } }
+// Notes and names must never sit under a panel, off the screen or on each other. Each tries its
+// places in order and takes the first clear one; it is hidden only when none is clear. Runs at most
+// every 100 ms while the map moves, and once more when it stops.
+let tidyQueued = false, leaderShown = null, leaderKey = '', lastTidy = 0, callout = null;
+const unitLabels = [];
+function queueTidy() {
+  if (tidyQueued) return;
+  tidyQueued = true;
+  const wait = Math.max(0, 100 - (performance.now() - lastTidy));
+  setTimeout(() => requestAnimationFrame(tidyLabels), wait);
+}
+const setPlace = (e, prefix, all, p) => { for (const x of all) e.classList.remove(`${prefix}${x}`); e.classList.add(`${prefix}${p}`); };
 function tidyLabels() {
   tidyQueued = false;
+  lastTidy = performance.now();
   if (!state.ready) return;
   const panels = panelRects();
   const geo = state.space === 'geo';
-  const bad = (r) => offScreen(r) || panels.some((p) => overlaps(r, p, 3));
-  // Grevena note and its pointer
-  const callout = document.querySelector('.callout-wrap .callout');
+  const bad = (r) => !r.width || offScreen(r) || panels.some((p) => overlaps(r, p, 3));
+  const taken = [];
+  const free = (r, m = 2) => !bad(r) && !taken.some((t) => overlaps(r, t, m));
+  // hospital symbols (and, on the time map, the captions and ring labels) are fixed
+  for (const e of document.querySelectorAll('#map .hosp .sym')) taken.push(e.getBoundingClientRect());
+  if (!geo) for (const e of document.querySelectorAll('.lbl-dial:not(.clash), body.rings-on .lbl-ring:not(.clash)')) taken.push(e.getBoundingClientRect());
+  // hospital names: the emptiest side first, then the others
+  if (geo) {
+    for (const h of document.querySelectorAll('#map .hosp')) {
+      const nm = h.querySelector('.name');
+      h.classList.remove('nm-hidden');
+      const first = h.dataset.side;
+      let chosen = null;
+      for (const side of [first, ...['e', 'w', 'n', 's'].filter((x) => x !== first)]) {
+        setPlace(h, 'pos-', ['e', 'w', 'n', 's'], side);
+        const r = nm.getBoundingClientRect();
+        if (free(r)) { chosen = side; taken.push(r); break; }
+      }
+      if (!chosen) { setPlace(h, 'pos-', ['e', 'w', 'n', 's'], first); h.classList.add('nm-hidden'); }
+    }
+  }
+  // village notes
+  const PLACES = ['e', 'w', 'n', 's', 's-start', 's-end'];
+  for (const st of stories) {
+    st.b.classList.remove('tucked');
+    if (!st.b.getClientRects().length) continue;
+    const t = st.b.querySelector('.t');
+    let ok = false;
+    for (const p of st.places) {
+      setPlace(st.b, 'pos-', PLACES, p);
+      const r = t.getBoundingClientRect();
+      if (free(r)) { ok = true; taken.push(r); break; }
+    }
+    if (!ok) {
+      // on the map the furthest village keeps its note unless it would sit under a panel
+      setPlace(st.b, 'pos-', PLACES, st.places[0]);
+      if (!st.keep || !geo || bad(t.getBoundingClientRect())) st.b.classList.add('tucked');
+    }
+  }
+  // the Grevena note: the first clear spot round the region
   let showLeader = false;
   if (callout) {
-    callout.classList.remove('tucked');
-    const hit = phone.matches || !geo || bad(callout.getBoundingClientRect());
-    callout.classList.toggle('tucked', hit);
-    showLeader = !hit;
+    callout.c.classList.remove('tucked');
+    let found = -1;
+    if (geo && !phone.matches) {
+      for (let i = 0; i < CALLOUT_SPOTS.length; i++) {
+        const sp = CALLOUT_SPOTS[i];
+        callout.m.setLngLat(sp.at);
+        callout.c.style.width = `${sp.w}px`;
+        callout.c.style.transform = `translate(${PLACE_SHIFT[sp.place]})`;
+        callout.c.classList.toggle('right', sp.place.includes('r'));
+        const r = callout.c.getBoundingClientRect();
+        if (free(r, 4)) { found = i; taken.push(r); break; }
+      }
+    }
+    callout.spot = found;
+    callout.c.classList.toggle('tucked', found < 0);
+    showLeader = found >= 0;
   }
   const phoneCallout = document.querySelector('.phone-only-callout .callout');
   if (phoneCallout) {
     phoneCallout.classList.remove('tucked');
-    if (phone.matches && geo) phoneCallout.classList.toggle('tucked', bad(phoneCallout.getBoundingClientRect()));
-  }
-  if (showLeader !== leaderShown) { leaderShown = showLeader; map.setLayoutProperty('leader', 'visibility', showLeader ? 'visible' : 'none'); }
-  // village notes
-  for (const st of stories) {
-    st.b.classList.remove('tucked', 'flip', 'start');
-    st.b.style.transform = '';
-    let r = st.b.getBoundingClientRect();
-    if (!r.width || !bad(r)) continue;
-    // try the other placements: a label under its dot can start at the dot instead of being
-    // centred on it; a label beside its dot can go to the other side
-    const w = r.width;
-    const tries = st.below ? [['start', `translateX(${w / 2 - 8}px)`], ['', `translateX(${-(w / 2 - 8)}px)`]] : [['flip', `translateX(${-(w - 13)}px)`]];
-    let ok = false;
-    for (const [cls, tf] of tries) {
-      if (cls) st.b.classList.add(cls);
-      st.b.style.transform = tf;
-      if (!bad(st.b.getBoundingClientRect())) { ok = true; break; }
-      if (cls) st.b.classList.remove(cls);
-      st.b.style.transform = '';
-    }
-    if (!ok) st.b.classList.add('tucked');
-  }
-  // hospital names: if one runs into another name or a panel, try the other sides of its symbol
-  if (geo) {
-    const hosps = [...document.querySelectorAll('#map .hosp')];
-    const placed = [];
-    for (const h of hosps) {
-      const first = h.dataset.side;
-      const order = [first, ...['e', 'w', 'n', 's'].filter((x) => x !== first)];
-      let chosen = first;
-      for (const side of order) {
-        h.classList.remove('pos-e', 'pos-w', 'pos-n', 'pos-s');
-        h.classList.add(`pos-${side}`);
-        const r = h.querySelector('.name').getBoundingClientRect();
-        if (!bad(r) && !placed.some((p) => overlaps(r, p, 2))) { chosen = side; break; }
-      }
-      h.classList.remove('pos-e', 'pos-w', 'pos-n', 'pos-s');
-      h.classList.add(`pos-${chosen}`);
-      placed.push(h.querySelector('.name').getBoundingClientRect());
-    }
+    if (phone.matches && geo) phoneCallout.classList.toggle('tucked', !free(phoneCallout.getBoundingClientRect()));
   }
   // regional unit names give way to everything else
-  const others = [...document.querySelectorAll('#map .hosp .name, #map .story:not(.tucked) .t, .callout:not(.tucked), .lbl-lake, .lake-along')]
-    .filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect());
-  for (const u of document.querySelectorAll('.lbl-unit')) {
-    u.classList.remove('clash');
-    const r = u.getBoundingClientRect();
-    if (bad(r) || others.some((o) => overlaps(r, o, 4))) u.classList.add('clash');
+  for (const e of document.querySelectorAll('.lbl-lake, .lake-along')) if (e.getClientRects().length) taken.push(e.getBoundingClientRect());
+  for (const ul of unitLabels) {
+    ul.e.classList.remove('clash');
+    if (!geo || !ul.e.getClientRects().length) continue;
+    let ok = false;
+    // the Grevena name goes to its clear spot nearest the note, so the line between them stays short
+    let order = ul.u.at.map((_, i) => i);
+    if (ul.u.unit === 'Grevena' && callout?.spot >= 0) {
+      const c = map.project(CALLOUT_SPOTS[callout.spot].at), d = (i) => { const q = map.project(ul.u.at[i]); return Math.hypot(q.x - c.x, q.y - c.y); };
+      order = order.sort((a, b) => d(a) - d(b));
+    }
+    for (const i of order) {
+      ul.m.setLngLat(ul.u.at[i]);
+      const r = ul.e.getBoundingClientRect();
+      if (free(r, 4)) { ok = true; ul.spot = i; taken.push(r); break; }
+    }
+    if (!ok) { ul.m.setLngLat(ul.u.at[0]); ul.spot = 0; ul.e.classList.add('clash'); }
   }
+  // the line from the note to the Grevena unit's name, ending at the edge of the name
+  if (showLeader) {
+    const gl = unitLabels.find((x) => x.u.unit === 'Grevena');
+    const nr = gl.e.getBoundingClientRect(), base = map.getContainer().getBoundingClientRect();
+    const a = map.project(CALLOUT_SPOTS[callout.spot].at);
+    const ax = a.x + base.left, ay = a.y + base.top;
+    const ex = Math.max(nr.left - 3, Math.min(ax, nr.right + 3)), ey = Math.max(nr.top - 3, Math.min(ay, nr.bottom + 3));
+    const end = map.unproject([ex - base.left, ey - base.top]);
+    const key = `${callout.spot}|${Math.round(ex)}|${Math.round(ey)}|${map.getZoom().toFixed(2)}`;
+    if (key !== leaderKey) { leaderKey = key; map.getSource('leader').setData(leaderFC(CALLOUT_SPOTS[callout.spot].at, end.toArray())); }
+    if (gl.e.classList.contains('clash')) showLeader = false;
+  }
+  if (showLeader !== leaderShown) { leaderShown = showLeader; map.setLayoutProperty('leader', 'visibility', showLeader ? 'visible' : 'none'); }
   scheduleNames();
 }
 
@@ -799,7 +973,9 @@ function setContextForSpace(space, { ringsLater = false, keepMarkers = false } =
   map.setPaintProperty('bg', 'background-color', t ? LAND : PAGE);
   document.body.classList.toggle('space-time', t);
   document.querySelector(`input[name="space"][value="${space}"]`).checked = true;
-  $('chip-space').setAttribute('aria-pressed', String(t));
+  // the phone's button names the view it switches to
+  $('chip-space').textContent = t ? 'Map' : 'Time map';
+  $('chip-space').setAttribute('aria-label', t ? 'Switch to the map' : 'Switch to the time map');
   invalidatePanels();
   if (!keepMarkers) for (const v of movers) v.m.setLngLat(t ? moverTs(v) : v.geo);
 }
@@ -810,51 +986,27 @@ function swapSources(space) {
   map.getSource('trav').setData(travellersFC());
   if (state.sel?.type === 'settlement') setSelPoint(D.S[state.sel.sid]);
 }
-// On the time map, ring labels give way to dial captions, and village notes to both.
+// On the time map a caption or ring label that the visitor has moved under a panel or off the screen
+// is hidden; ring labels also give way to captions. Village notes are placed by tidyLabels.
 function declutter() {
-  for (const e of document.querySelectorAll('.lbl-ring.clash, .story.clash, .lbl-dial.clash')) e.classList.remove('clash');
+  for (const e of document.querySelectorAll('.lbl-ring.clash, .lbl-dial.clash')) e.classList.remove('clash');
   invalidatePanels();
+  if (state.space === 'time') {
+    const panels = panelRects();
+    const hidden = (r) => panels.some((p) => overlaps(r, p)) || offScreen(r);
+    const caps = [...document.querySelectorAll('.lbl-dial')];
+    for (const c of caps) if (hidden(c.getBoundingClientRect())) c.classList.add('clash');
+    const capR = caps.filter((c) => !c.classList.contains('clash')).map((c) => c.getBoundingClientRect());
+    for (const l of document.querySelectorAll('.lbl-ring')) {
+      const r = l.getBoundingClientRect();
+      if (hidden(r) || capR.some((c) => overlaps(r, c))) l.classList.add('clash');
+    }
+  }
   queueTidy();
-  if (state.space !== 'time') return;
-  // a caption wider than its dial (small screens, zoomed out) keeps only the hospital's name
-  const capEls = [...document.querySelectorAll('.lbl-dial')];
-  const panels = panelRects();
-  const dialBox = new Map();
-  for (const [label, d] of D.dials) {
-    const c = map.project(d.centre), e = map.project(fromKm([d.centreKm[0] + d.rKm, d.centreKm[1]]));
-    const r = Math.abs(e.x - c.x);
-    dialBox.set(label, { left: c.x - r, right: c.x + r, top: c.y - r, bottom: c.y + r, r, cx: c.x, cy: c.y });
-  }
-  for (const cap of capEls) {
-    cap.classList.remove('compact');
-    const box = dialBox.get(cap.dataset.dial);
-    const crowded = () => {
-      const r = cap.getBoundingClientRect();
-      const hitsCircle = (b) => { const x = Math.max(r.left, Math.min(b.cx, r.right)), y = Math.max(r.top, Math.min(b.cy, r.bottom)); return Math.hypot(x - b.cx, y - b.cy) < b.r; };
-      return r.width > 3 * box.r || panels.some((p) => overlaps(r, p)) || [...dialBox].some(([k, b]) => k !== cap.dataset.dial && hitsCircle(b));
-    };
-    cap.classList.remove('clash');
-    if (crowded()) cap.classList.add('compact');
-    const r = cap.getBoundingClientRect();
-    if (panels.some((p) => overlaps(r, p)) || offScreen(r)) cap.classList.add('clash');
-  }
-  for (const lbl of document.querySelectorAll('.lbl-ring')) {
-    const near = [...dialBox.values()].find((b) => overlaps(lbl.getBoundingClientRect(), b, 2));
-    const r = lbl.getBoundingClientRect();
-    if ((near && near.r < 40) || panels.some((p) => overlaps(r, p)) || offScreen(r)) lbl.classList.add('clash');
-  }
-  const caps = capEls.map((e) => e.getBoundingClientRect());
-  const rings = [...document.querySelectorAll('.lbl-ring')];
-  for (const r of rings) if (caps.some((c) => overlaps(r.getBoundingClientRect(), c))) r.classList.add('clash');
-  const ringBoxes = rings.filter((r) => !r.classList.contains('clash')).map((r) => r.getBoundingClientRect());
-  for (const st of stories) {
-    if (st.b.classList.contains('keep-note')) continue;
-    const b = st.b.querySelector('.t').getBoundingClientRect();
-    if (caps.some((c) => overlaps(b, c)) || ringBoxes.some((c) => overlaps(b, c))) st.b.classList.add('clash');
-  }
 }
 function fitSpace(space, duration) {
-  map.fitBounds(space === 'time' ? D.dialBounds : REGION_BOUNDS, { padding: fitPadding(), duration, maxZoom: 11 });
+  state.framed = true;
+  map.fitBounds(space === 'time' ? D.dialBounds : REGION_BOUNDS, { padding: fitPadding(24, { ignoreCard: true }), duration, maxZoom: 11 });
 }
 function switchSpace(space) {
   if (!state.ready) return;
@@ -933,15 +1085,32 @@ function switchSpace(space) {
 }
 
 // ---------- layout ----------
-function fitPadding(extra = 24) {
+// The free part of the screen, as map padding. label: keep room above the top for a village's
+// name; ignoreCard: frame as if the selection card were closed (whole-view framings).
+function fitPadding(extra = 24, { label = false, ignoreCard = false } = {}) {
   const vw = window.innerWidth, vh = window.innerHeight;
   const rect = (id) => $(id).getBoundingClientRect();
   if (phone.matches) {
-    const top = rect('titleblock').bottom + 8;
+    const titleB = rect('titleblock').bottom;
+    const minTop = titleB + (label ? 30 : 6);
+    const top = Math.max(titleB + 8 + Math.min(extra / 2, 28), label ? titleB + 34 : 0);
     let bottomEdge = rect('timestrip').top;
-    if (!$('selection').hidden) bottomEdge = Math.min(bottomEdge, rect('selection').top);
     const side = Math.min(70, 10 + extra / 2);
-    return roomy({ top: top + Math.min(extra / 2, 28), bottom: vh - bottomEdge + 8 + Math.min(extra / 2, 20), left: side, right: side });
+    let left = side, right = side;
+    if (vw > vh) {   // held sideways: the map keeps clear of the zoom buttons and the credits button
+      const z = document.querySelector('.maplibregl-ctrl-top-right')?.getBoundingClientRect();
+      if (z?.width) right = Math.max(right, vw - z.left + 16);
+      left = Math.max(left, rect('credit-toggle').right + 6);
+    }
+    if (!ignoreCard && !$('selection').hidden) {
+      const c = rect('selection');
+      // sideways the card is a column on the left; upright it is a band above the time strip
+      if (c.width && c.width < vw * 0.6) left = Math.max(left, c.right + 8);
+      else if (c.height) bottomEdge = Math.min(bottomEdge, c.top);
+    }
+    // a found village's name is centred on it: keep half a name's width free at the sides too
+    if (label) { left += 40; right += 40; }
+    return roomy({ top, bottom: vh - bottomEdge + 8 + Math.min(extra / 2, 20), left, right }, minTop);
   }
   const strip = rect('timestrip');
   let left = Math.max(rect('titleblock').right, rect('key').right) + 16;
@@ -953,48 +1122,70 @@ function fitPadding(extra = 24) {
     bottom = vh - Math.min(strip.top, rect('areas').top) + 8;
   }
   const top = Math.max(extra, $('find-btn').getBoundingClientRect().bottom + 10);
-  return roomy({ top, bottom, left: left + extra / 3, right: right + extra / 3 });
+  return roomy({ top, bottom, left: left + extra / 3, right: right + extra / 3 }, top);
 }
-// never ask the map to fit into less than 120 px each way
-function roomy(p) {
+// never ask the map to fit into less than 120 px each way; when short of room, give up bottom
+// padding before top padding (the top must stay clear of the title)
+function roomy(p, minTop = 4) {
   // measure the map's own canvas: during a resize it can lag behind the window
   const c = map ? map.getCanvas() : null;
   const vw = Math.min(window.innerWidth, c?.clientWidth || Infinity), vh = Math.min(window.innerHeight, c?.clientHeight || Infinity);
-  const fix = (a, b, size) => { const over = a + b + 120 - size; return over > 0 ? [Math.max(4, a - over / 2), Math.max(4, b - over / 2)] : [a, b]; };
-  [p.left, p.right] = fix(p.left, p.right, vw);
-  [p.top, p.bottom] = fix(p.top, p.bottom, vh);
+  const over = p.left + p.right + 120 - vw;
+  if (over > 0) { p.left = Math.max(4, p.left - over / 2); p.right = Math.max(4, p.right - over / 2); }
+  let v = p.top + p.bottom + 120 - vh;
+  if (v > 0) { const nb = Math.max(4, p.bottom - v); v -= p.bottom - nb; p.bottom = nb; }
+  if (v > 0) p.top = Math.max(Math.min(minTop, p.top), p.top - v);
   return p;
 }
-// The map cannot be zoomed out to a stamp or panned away from the region. The pan limit must
-// still hold the whole window at each view's own framing (panels make that framing off-centre),
-// or MapLibre would zoom in and shift the view to obey it.
-const mercX = (lng) => (lng + 180) / 360;
-const mercY = (lat) => (180 - (180 / Math.PI) * Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360))) / 360;
-const unX = (x) => x * 360 - 180;
-const unY = (y) => (360 / Math.PI) * Math.atan(Math.exp(((180 - y * 360) * Math.PI) / 180)) - 90;
+// The map cannot be zoomed out to a stamp or panned away from the region: its centre is kept
+// inside a box round the region and the time map (and their own framings), at every zoom.
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function setCameraLimits() {
   if (!state.ready) return;
-  const pad = fitPadding();
+  const pad = fitPadding(24, { ignoreCard: true });
   const camR = map.cameraForBounds(REGION_BOUNDS, { padding: pad });
   const camD = map.cameraForBounds(D.dialBounds, { padding: pad });
-  const minZ = Math.max(4, Math.min(camR?.zoom ?? 7, camD?.zoom ?? 7) - 0.7);
+  const minZ = Math.max(4, Math.min(camR?.zoom ?? 7, camD?.zoom ?? 7) - 0.7), maxZ = map.getMaxZoom();
   map.setMaxBounds(null);
   map.setMinZoom(minZ);
-  const [a, b] = D.dialBounds;
-  const w = Math.min(a[0], REGION_BOUNDS[0][0]), s = Math.min(a[1], REGION_BOUNDS[0][1]);
-  const e = Math.max(b[0], REGION_BOUNDS[1][0]), n = Math.max(b[1], REGION_BOUNDS[1][1]);
-  const dx = (e - w) * 0.45, dy = (n - s) * 0.45;
-  let x0 = mercX(w - dx), x1 = mercX(e + dx), y0 = mercY(n + dy), y1 = mercY(s - dy);
-  const c = map.getCanvas(), vw = c.clientWidth || innerWidth, vh = c.clientHeight || innerHeight;
-  const views = [[camR, null], [camD, null], [{ center: { lng: (w + e) / 2, lat: (s + n) / 2 } }, minZ]];
-  for (const [cam, z] of views) {
-    if (!cam) continue;
-    const zz = z ?? cam.zoom, world = 512 * 2 ** zz;
-    const cx = mercX(cam.center.lng), cy = mercY(cam.center.lat);
-    const hw = (vw / 2) / world * 1.02, hh = (vh / 2) / world * 1.02;
-    x0 = Math.min(x0, cx - hw); x1 = Math.max(x1, cx + hw); y0 = Math.min(y0, cy - hh); y1 = Math.max(y1, cy + hh);
-  }
-  map.setMaxBounds([[unX(x0), unY(y1)], [unX(x1), unY(y0)]]);
+  // one box per view: the region (or the time map) and the centre of its own framing, plus a margin
+  const boxOf = (B, cam) => {
+    let w = Math.min(B[0][0], cam?.center?.lng ?? Infinity), e = Math.max(B[1][0], cam?.center?.lng ?? -Infinity);
+    let s = Math.min(B[0][1], cam?.center?.lat ?? Infinity), n = Math.max(B[1][1], cam?.center?.lat ?? -Infinity);
+    const mx = (e - w) * 0.08, my = (n - s) * 0.08;
+    return [w - mx, s - my, e + mx, n + my];
+  };
+  const boxes = { geo: boxOf(REGION_BOUNDS, camR), time: boxOf(D.dialBounds, camD) };
+  const both = [Math.min(boxes.geo[0], boxes.time[0]), Math.min(boxes.geo[1], boxes.time[1]), Math.max(boxes.geo[2], boxes.time[2]), Math.max(boxes.geo[3], boxes.time[3])];
+  state.centreBoxes = boxes;
+  // Zoomed in, a box is not enough (its corners are empty paper): the centre must also stay near
+  // something drawn, close enough that a road is always on screen. Drawn places are kept as the
+  // centres of 0.02-degree cells holding a village or a road point, for each view.
+  const cellsOf = (pts) => {
+    const seen = new Map();
+    for (const [x, y] of pts) { const k = `${Math.round(x / 0.02)},${Math.round(y / 0.02)}`; if (!seen.has(k)) seen.set(k, [Math.round(x / 0.02) * 0.02, Math.round(y / 0.02) * 0.02]); }
+    return [...seen.values()];
+  };
+  const pts = (space) => D.S.filter((x) => x.population > 0).map((x) => (space === 'time' ? x.ts : x.geo))
+    .concat(D.F.flatMap((f) => (space === 'time' ? f.ts : f.coords).filter((_, i) => i % 4 === 0)));
+  const cells = { geo: cellsOf(pts('geo')), time: cellsOf(pts('time')) };
+  const canvas = map.getCanvas();
+  // while the map changes between the views either framing is allowed
+  const keep = (c, z) => {
+    z = clamp(z, minZ, maxZ);
+    const [w, s, e, n] = state.morphing ? both : boxes[state.space];
+    let x = clamp(c.lng, w, e), y = clamp(c.lat, s, n);
+    if (!state.morphing) {
+      const cosLat = Math.cos((y * Math.PI) / 180);
+      const halfDeg = (0.45 * Math.min(canvas.clientWidth, canvas.clientHeight) / (512 * 2 ** z)) * 360;   // in degrees of longitude
+      let best = null, bd = Infinity;
+      for (const [cx, cy] of cells[state.space]) { const d = Math.hypot(cx - x, (cy - y) / cosLat); if (d < bd) { bd = d; best = [cx, cy]; } }
+      if (best && bd > halfDeg) { const t = halfDeg / bd; x = best[0] + (x - best[0]) * t; y = best[1] + (y - best[1]) * t; }
+    }
+    return { center: new maplibregl.LngLat(x, y), zoom: z };
+  };
+  if (typeof map.setTransformConstrain === 'function') map.setTransformConstrain(keep);
+  else map.setMaxBounds([[both[0] - (both[2] - both[0]), both[1] - (both[3] - both[1])], [both[2] + (both[2] - both[0]), both[3] + (both[3] - both[1])]]);
 }
 class HomeControl {
   onAdd() {
@@ -1002,7 +1193,12 @@ class HomeControl {
     const b = el('button');
     b.type = 'button'; b.title = 'Show the whole region'; b.setAttribute('aria-label', 'Show the whole region');
     b.innerHTML = '<span class="maplibregl-ctrl-icon" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M3 8V3h5M17 8V3h-5M3 12v5h5M17 12v5h-5" fill="none" stroke="#2b2420" stroke-width="1.8"/></svg></span>';
-    b.addEventListener('click', () => { state.returnView = null; fitSpace(state.space, reduceMotion.matches ? 0 : 700); });
+    b.addEventListener('click', () => {
+      state.returnView = null;
+      // back to the page as it opened: at the end of time the bars show 30 minutes again
+      if (!state.playing && state.T >= state.max && !state.untouched) { state.untouched = true; applyT(); }
+      fitSpace(state.space, reduceMotion.matches ? 0 : 700);
+    });
     div.append(b);
     return div;
   }
@@ -1020,6 +1216,7 @@ function closePopovers({ returnFocus = false } = {}) {
   $('key').classList.remove('open');
   $('chip-key').setAttribute('aria-expanded', 'false');
   $('credit').classList.remove('open');
+  document.body.classList.remove('credit-open');
   $('credit-toggle').setAttribute('aria-expanded', 'false');
   invalidatePanels();
   if (returnFocus && findWasOpen && findOpener) findOpener.focus();
@@ -1044,28 +1241,37 @@ function toggleFind(btn) {
 const COMBINING = /[\u0300-\u036f]/g;
 const strip = (x) => x.normalize('NFD').replace(COMBINING, '').toLowerCase().replace(/ς/g, 'σ').replace(/[^a-zα-ω0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 const isGreek = (x) => /[α-ω]/.test(x);
+// the same sound written two ways is folded to one: nd/nt, mb/mp, ng/gk/gg, ks/x and so on
 function foldLatin(x) {
   return x.replace(/ph/g, 'f').replace(/kh|ch/g, 'h').replace(/ou/g, 'u').replace(/ai/g, 'e').replace(/ei|oi|y/g, 'i')
-    .replace(/mp/g, 'b').replace(/nt/g, 'd').replace(/gk|gg/g, 'g').replace(/w/g, 'o').replace(/(.)\1+/g, '$1');
+    .replace(/mp|mb/g, 'b').replace(/nt|nd/g, 'd').replace(/gk|gg|ng|nk/g, 'g').replace(/ks|cs/g, 'x').replace(/w/g, 'o').replace(/(.)\1+/g, '$1');
 }
 function foldGreek(x) {
-  return x.replace(/ου/g, 'υ').replace(/αι/g, 'ε').replace(/ει|οι|η|υ/g, 'ι').replace(/ω/g, 'ο').replace(/μπ/g, 'β').replace(/ντ/g, 'δ').replace(/γκ|γγ/g, 'γ').replace(/(.)\1+/g, '$1');
+  return x.replace(/ου/g, 'υ').replace(/αι/g, 'ε').replace(/ει|οι|η|υ/g, 'ι').replace(/ω/g, 'ο').replace(/μπ/g, 'β').replace(/ντ/g, 'δ').replace(/γκ|γγ/g, 'γ').replace(/κσ/g, 'ξ').replace(/(.)\1+/g, '$1');
 }
 function endingVariants(x) {
   const out = new Set([x]);
   if (isGreek(x)) {
-    const rules = [[/ιον$/, ['ι', 'ιο']], [/ον$/, ['ο']], [/ις$|ισ$/, ['η', 'ιδα', 'ι']], [/αι$/, ['ες']], [/ος$|οσ$/, ['ο']], [/ας$|ασ$/, ['α']], [/ης$|ησ$/, ['η']]];
+    const rules = [[/ιον$/, ['ι', 'ιο']], [/ον$/, ['ο']], [/ων$/, ['ωνασ', 'ωνα']], [/ις$|ισ$/, ['η', 'ιδα', 'ι']], [/αι$/, ['ες']], [/ος$|οσ$/, ['ο']], [/ας$|ασ$/, ['α']], [/ης$|ησ$/, ['η']]];
     for (const [re, subs] of rules) if (re.test(x)) for (const s of subs) out.add(x.replace(re, s));
   } else {
-    const rules = [[/ion$/, ['i', 'io']], [/on$/, ['o']], [/is$/, ['i', 'ida']], [/ai$/, ['es']], [/os$/, ['o']], [/as$/, ['a']], [/es$/, ['e']]];
+    const rules = [[/ion$/, ['i', 'io']], [/on$/, ['o', 'onas', 'ona']], [/is$/, ['i', 'ida']], [/ai$/, ['es']], [/os$/, ['o']], [/as$/, ['a']], [/es$/, ['e']]];
     for (const [re, subs] of rules) if (re.test(x)) for (const s of subs) out.add(x.replace(re, s));
   }
   return [...out];
 }
+// "Ag." / "Αγ." / "St." stand for Agios, Agia, Agioi
+const ABBR = { ag: ['agios', 'agia', 'agioi', 'agiou'], agh: ['agios', 'agia', 'agioi'], st: ['agios', 'agia', 'agioi'], αγ: ['αγιοσ', 'αγια', 'αγιοι', 'αγιου'] };
+// every word may carry its own ending change ("Xino Nero" for "Xynon Neron")
 const keysFor = (name) => {
   const s = strip(name);
   if (!s) return [];
-  return [...new Set(endingVariants(s).map((v) => (isGreek(v) ? foldGreek(v) : foldLatin(v))))];
+  let combos = [''];
+  for (const w of s.split(' ')) {
+    const vs = ABBR[w] ? ABBR[w].flatMap(endingVariants) : endingVariants(w);
+    combos = combos.flatMap((c) => vs.map((v) => (c ? `${c} ${v}` : v))).slice(0, 300);
+  }
+  return [...new Set(combos.map((v) => (isGreek(v) ? foldGreek(v) : foldLatin(v))))];
 };
 function editDistance(a, b, max) {
   if (Math.abs(a.length - b.length) > max) return max + 1;
@@ -1133,12 +1339,12 @@ function wireFinder() {
       showChoices(`${exact.length} places are called “${q}”. Choose one:`, exact.sort((a, b) => b.population - a.population));
       return;
     }
-    // the start of a name, then near misses
-    const qk = qkeys[0];
-    const prefix = index.filter((e) => e.keys.some((k) => k.startsWith(qk))).map((e) => e.s);
-    const max = qk.length <= 5 ? 1 : 2;
-    const near = index.map((e) => ({ s: e.s, d: Math.min(...e.keys.map((k) => editDistance(qk, k, max))) })).filter((x) => x.d <= max)
-      .sort((a, b) => a.d - b.d || b.s.population - a.s.population).map((x) => x.s);
+    // the start of a name, then near misses: only genuinely close names that begin with the same letter
+    const qk = qkeys[0], L = qk.replace(/ /g, '').length;
+    const prefix = L >= 3 ? index.filter((e) => e.keys.some((k) => k.startsWith(qk))).map((e) => e.s) : [];
+    const max = L <= 4 ? 0 : L <= 8 ? 1 : 2;
+    const near = max ? index.map((e) => ({ s: e.s, d: Math.min(...e.keys.filter((k) => k[0] === qk[0]).map((k) => editDistance(qk, k, max)), max + 1) })).filter((x) => x.d <= max)
+      .sort((a, b) => a.d - b.d || b.s.population - a.s.population).map((x) => x.s) : [];
     const sugg = [...new Set([...prefix.sort((a, b) => b.population - a.population), ...near])].slice(0, 5);
     if (sugg.length) showChoices('Did you mean:', sugg);
     else showChoices(`No inhabited village or town matches “${q}”. Check the spelling, or type the first few letters.`, []);
@@ -1209,27 +1415,45 @@ function tidyTicks() {
   }
 }
 
-// ---------- phone <-> desktop ----------
+// ---------- phone <-> desktop, resizing, turning a phone ----------
+// The time map is planned again for the new screen, then the map shows what it showed before:
+// the selection if there is one, the standard framing if that was on screen, or the same place.
+let relayoutTimer = 0;
+function scheduleRelayout() { clearTimeout(relayoutTimer); relayoutTimer = setTimeout(onLayoutChange, 180); }
 function onLayoutChange() {
+  tidyTicks();
   if (!state.ready) return;
+  if (state.morphing) { scheduleRelayout(); return; }
+  const prev = { center: map.getCenter(), zoom: map.getZoom() }, framed = state.framed;
   map.resize();
   invalidatePanels();
-  layoutTimeMap(D, tallLayout());
-  map.getSource('rings').setData(ringsFC());
-  buildTimeMarkers();
+  relayoutTimeMap();
   if (state.space === 'time') {
     swapSources('time');
     for (const v of movers) v.m.setLngLat(moverTs(v));
   }
-  closePopovers();
   setCameraLimits();
-  fitSpace(state.space, 0);
+  if (state.sel) frameSelection(0);
+  else if (framed) fitSpace(state.space, 0);
+  else map.jumpTo(prev);
   renderWidthLegend($('width-legend'), map.getZoom(), D.peopleMax, D.peopleMaxHospital, true);
   requestAnimationFrame(declutter);
 }
 
 // ---------- errors ----------
+// Find, Play, the slider and the view switch work only once the map is ready; until then (or if it
+// fails) they are shown disabled, with the reason as their tooltip.
+const CONTROLS = () => [$('find-btn'), $('chip-find'), $('play'), $('slider'), $('chip-space'), ...document.querySelectorAll('input[name="space"]')];
+function setControls(on, reason = '') {
+  for (const c of CONTROLS()) {
+    if (c.dataset.title == null) c.dataset.title = c.getAttribute('title') || '';
+    c.disabled = !on;
+    if (on) { if (c.dataset.title) c.title = c.dataset.title; else c.removeAttribute('title'); } else c.title = reason;
+  }
+  document.body.classList.toggle('controls-off', !on);
+}
 function showError(text) {
+  setControls(false, 'Not available: the map could not be loaded.');
   const s = $('status');
   s.textContent = text;
   s.hidden = false;
@@ -1253,16 +1477,20 @@ function wireEarly() {
   wireDialog($('more'), [$('chip-more')], () => closePopovers());
   wireCsv(() => D);
   $('more-counts').textContent = $('counts').textContent;
+  // the credits count as a panel: opening them closes the others, and the others close them
   $('credit-toggle').addEventListener('click', () => {
     const open = !$('credit').classList.contains('open');
+    closePopovers();
     $('credit').classList.toggle('open', open);
+    document.body.classList.toggle('credit-open', open);
     $('credit-toggle').setAttribute('aria-expanded', String(open));
+    invalidatePanels();
   });
   document.addEventListener('keydown', (ev) => {
     if (document.querySelector('dialog[open]')) return;
     if (ev.key === 'Escape') {
       if (tipShown()) { hideTip(); return; }
-      if ($('credit').classList.contains('open')) { $('credit').classList.remove('open'); $('credit-toggle').setAttribute('aria-expanded', 'false'); $('credit-toggle').focus(); return; }
+      if ($('credit').classList.contains('open')) { $('credit').classList.remove('open'); document.body.classList.remove('credit-open'); $('credit-toggle').setAttribute('aria-expanded', 'false'); $('credit-toggle').focus(); return; }
       if (!$('find-pop').hidden || $('key').classList.contains('open')) { closePopovers({ returnFocus: true }); return; }
       if (state.sel) clearSelection();
       return;
@@ -1283,23 +1511,25 @@ function wireEarly() {
 
 async function boot() {
   wireEarly();
+  setControls(false, 'Loading the map…');
   const bar = $('progress').querySelector('i');
   let raw;
   try {
     raw = await loadCore((f) => { bar.style.width = `${Math.round(f * 85)}%`; });
   } catch (err) {
-    showError(`The data could not be loaded (${err.message}). Please reload the page; if you opened the file directly, serve the folder over HTTP instead.`);
+    const local = location.protocol === 'file:';
+    showError(`The data could not be loaded (${err.message}). ${local ? 'This page has to be opened through a web server, not straight from a file.' : 'Please reload the page.'}`);
     return;
   }
-  D = prepare(raw, { tall: tallLayout() });
+  D = prepare(raw);
   prepareJourneys(D);
   state.max = Math.ceil(D.summary.slider_max);
   state.T = state.max;
 
   document.querySelector('[data-k="populated"]').textContent = String(D.S.filter((s) => s.population > 0).length);
   document.querySelector('[data-k="kmpm"]').textContent = D.kmPerMin.toFixed(2);
-  document.querySelector('[data-k="generated"]').textContent = D.summary.generated;
-  renderSources($('sources'), D.summary.sources);
+  if (D.summary.generated) { document.querySelector('[data-k="generated"]').textContent = D.summary.generated; $('prepared').hidden = false; }
+  if (D.summary.sources?.length) renderSources($('sources'), D.summary.sources);
   renderSwatches($('swatches'), document.querySelector('.phone-ramp'));
   areasUI = makeAreas([$('areas'), document.querySelector('.areas.in-sheet')], D);
   areasUI.set(30, true);
@@ -1339,6 +1569,9 @@ async function boot() {
   map.keyboard.disableRotation();
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
   map.addControl(new HomeControl(), 'top-right');
+  // keyboard order: the zoom and reset buttons come before the hundreds of map markers
+  const ctrls = map.getContainer().querySelector('.maplibregl-control-container');
+  if (ctrls) map.getContainer().prepend(ctrls);
   const morphCanvas = $('morph');
   map.getCanvasContainer().insertBefore(morphCanvas, map.getCanvas().nextSibling);
   morph.api = createMorph(map, morphCanvas);
@@ -1348,9 +1581,11 @@ async function boot() {
     $('progress').classList.add('done');
     state.ready = true;
     addMarkers();
+    relayoutTimeMap();
     setupVillageNames();
     wireMapEvents();
     setCameraLimits();
+    setControls(true);
     applyT();
     renderWidthLegend($('width-legend'), map.getZoom(), D.peopleMax, D.peopleMaxHospital, true);
     if (!reduceMotion.matches) $('play').classList.add('pulse');
@@ -1367,7 +1602,7 @@ async function boot() {
     setT(Math.round(state.T) + (ev.key === 'ArrowRight' || ev.key === 'ArrowUp' ? 5 : -5));
   });
   $('play').addEventListener('click', play);
-  $('sel-clear').addEventListener('click', () => { clearSelection(); hideTip(); });
+  $('sel-clear').addEventListener('click', closeCard);
   // browsers may restore a radio's state on reload; the page always starts on the map
   document.querySelectorAll('input[name="space"]').forEach((r) => {
     r.checked = r.value === 'geo';
@@ -1385,16 +1620,12 @@ async function boot() {
     invalidatePanels();
     if (open && state.ready) renderWidthLegend($('width-legend'), map.getZoom(), D.peopleMax, D.peopleMaxHospital, true);
   });
-  phone.addEventListener('change', onLayoutChange);
-  portrait.addEventListener('change', onLayoutChange);
-  let resizeQueued = false;
-  window.addEventListener('resize', () => {
-    invalidatePanels();
-    if (!resizeQueued) { resizeQueued = true; setTimeout(() => { resizeQueued = false; tidyTicks(); if (state.ready) { map.resize(); setCameraLimits(); queueTidy(); } }, 200); }
-  });
+  phone.addEventListener('change', () => { closePopovers(); scheduleRelayout(); });
+  portrait.addEventListener('change', scheduleRelayout);
+  window.addEventListener('resize', () => { invalidatePanels(); scheduleRelayout(); });
   wireFinder();
   // test hook, only with ?debug in the address
-  if (new URLSearchParams(location.search).has('debug')) window.__roads = { map, D, state, setT, switchSpace, selectSettlement, selectHospital, selectLine, play, pause, fitPadding };
+  if (new URLSearchParams(location.search).has('debug')) window.__roads = { map, D, state, setT, switchSpace, selectSettlement, selectHospital, selectLine, play, pause, fitPadding, relayoutTimeMap };
 }
 
 boot().catch((err) => showError(`Something went wrong while starting the map (${err.message}). Please reload the page.`));
