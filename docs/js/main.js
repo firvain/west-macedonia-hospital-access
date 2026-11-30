@@ -15,8 +15,6 @@ const REGION_BOUNDS = [[20.775, 39.83], [22.195, 40.943]];
 
 // Labels written for this map, in everyday English spellings.
 const MOUNTAINS = [
-  { text: 'Grammos', at: [20.875, 40.47] },
-  { text: 'Pindus', at: [21.13, 39.9] },
   { text: 'Vourinos', at: [21.655, 40.19] },
 ];
 // Long, narrow lakes get their name set along the water (name_en in lakes.geojson -> label).
