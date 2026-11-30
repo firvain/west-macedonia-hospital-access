@@ -575,6 +575,30 @@ function addMarkers() {
   // on a phone the region fills the width, so the note sits under it instead
   marker(wrap(c.cloneNode(true), 'geo-only phone-only'), [21.45, 39.8], 'top', [0, 4]);
   if (phone.matches) map.setLayoutProperty('leader', 'visibility', 'none');
+  // The note must never sit under a panel. At window sizes where it would (for example around
+  // 1200 px wide, where the key reaches up into that corner), hide the note and its pointer line.
+  let tucked = false, tidyQueued = false;
+  const tidyCallout = () => {
+    tidyQueued = false;
+    if (phone.matches) return;
+    const r = c.getBoundingClientRect();
+    const hit = ['titleblock', 'key', 'areas', 'timestrip'].some((id) => {
+      const e = $(id);
+      if (!e || !e.getClientRects().length) return false;
+      const q = e.getBoundingClientRect();
+      return r.left < q.right + 8 && r.right > q.left - 8 && r.top < q.bottom + 8 && r.bottom > q.top - 8;
+    });
+    if (hit === tucked) return;
+    tucked = hit;
+    c.classList.toggle('tucked', hit);
+    map.setLayoutProperty('leader', 'visibility', hit ? 'none' : 'visible');
+  };
+  const queueTidy = () => { if (!tidyQueued) { tidyQueued = true; requestAnimationFrame(tidyCallout); } };
+  map.on('move', queueTidy);
+  map.on('moveend', queueTidy);
+  map.on('resize', queueTidy);
+  window.addEventListener('resize', queueTidy);
+  queueTidy();
   // time map: ring labels once per dial at 12 o'clock, and a caption under each dial
   for (const [label, d] of D.dials) {
     const h = D.hosp.get(label);
