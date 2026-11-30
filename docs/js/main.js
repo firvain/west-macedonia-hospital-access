@@ -791,7 +791,7 @@ function setupVillageNames() {
   const hospNames = new Set(D.hosp.keys());
   const places = D.S.filter((s) => s.population > 0 && !skip.has(s.name))
     .filter((s) => !hospNames.has(s.name_latin) && s.name_latin !== 'Ptolemais')   // the hospital label already names these towns
-    .map((s) => ({ s, text: s.name }))                                                // Greek, exactly as the census gives it
+    .map((s) => ({ s, text: s.name_latin }))   // English letters: the census name, transliterated
     .sort((a, b) => b.s.population - a.s.population);
   const layer = el('div', 'vnames geo-only');
   layer.setAttribute('aria-hidden', 'true');
@@ -814,7 +814,7 @@ function setupVillageNames() {
         if (p.s.population < need) break;
         const pt = map.project(p.s.geo);
         if (pt.x < -20 || pt.y < -10 || pt.x > W + 20 || pt.y > H + 10) continue;
-        const w = p.text.length * 6.6 + 4, box = [pt.x + 4, pt.y - 8, pt.x + 6 + w, pt.y + 7];
+        const w = p.text.length * 6.1 + 4, box = [pt.x + 4, pt.y - 8, pt.x + 6 + w, pt.y + 7];
         if (taken.some((t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) continue;
         taken.push(box);
         let sp = spans.get(p.s.sid);
