@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Roads to the hospital · Western Macedonia</title>
+  <meta name="description" content="Every resident's fastest drive to the nearest general hospital in Western Macedonia, Greece, drawn as one branching network. 91% of 254,595 residents are within 30 minutes; about 1,700 are more than an hour away.">
+  <meta name="theme-color" content="#0b0e12">
+  <meta name="color-scheme" content="dark">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Roads to the hospital">
+  <meta property="og:description" content="The fastest drive from every settlement in Western Macedonia, Greece, to its nearest general hospital, merged into one network of roads.">
+  <meta property="og:image" content="https://firvain.github.io/west-macedonia-hospital-access/img/og.png">
+  <meta property="og:image:alt" content="A dark map of Western Macedonia with glowing amber road networks converging on five hospitals.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0e12'/%3E%3Cpath d='M16 26C16 18 9 15 5 8M16 26c0-6 4-11 10-16M16 26c0-5-2-9-3-13' stroke='%23f0aa60' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='26' r='3' fill='%23e6eaef'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="vendor/maplibre-gl/maplibre-gl.css">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="modulepreload" href="vendor/maplibre-gl/maplibre-gl.mjs">
+  <link rel="preload" href="data/flows.geojson" as="fetch" crossorigin>
+</head>
+<body>
+  <main id="panel" class="panel" aria-label="Summary and map controls" data-open="false">
+    <button id="sheet-toggle" class="sheet-toggle" type="button" aria-expanded="false" aria-controls="panel-more">
+      <span class="grabber" aria-hidden="true"></span>
+      <span class="visually-hidden">Show more</span>
+    </button>
+
+    <header class="panel-head">
+      <h1>Roads to the hospital</h1>
+      <p class="standfirst">The fastest drive from every settlement in Western Macedonia to its nearest general hospital, merged into one network: the wider the line, the more residents travel it; the brighter, the further they still have to go.</p>
+    </header>
+
+    <section class="time" aria-labelledby="time-h">
+      <h2 id="time-h" class="visually-hidden">Time slider</h2>
+      <p class="counter" id="counter" aria-hidden="true"><strong id="c-people">254,595</strong> residents (<span id="c-share">100%</span>) can reach a hospital within <strong id="c-min">102</strong>&nbsp;minutes</p>
+      <p class="visually-hidden" id="counter-live" aria-live="polite"></p>
+      <div class="slider-row">
+        <button id="play" class="play" type="button" aria-label="Play: grow the network outward from the hospitals">
+          <svg class="i-play" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4l10 6-10 6z"/></svg>
+          <svg class="i-pause" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 4h3.5v12H5zM11.5 4H15v12h-3.5z"/></svg>
+        </button>
+        <label class="visually-hidden" for="slider">Driving time to the hospital, in minutes</label>
+        <input id="slider" type="range" min="0" max="101.7" step="0.1" value="101.7">
+      </div>
+      <div class="ticks" id="ticks" aria-hidden="true"></div>
+    </section>
+
+    <section class="selection" id="selection" hidden aria-live="polite">
+      <div class="sel-body" id="sel-body"></div>
+      <button type="button" class="link-btn" id="sel-clear">Clear selection</button>
+    </section>
+
+    <div id="panel-more" class="panel-more">
+      <section class="stats" aria-label="Headline numbers">
+        <div class="stat"><span class="v" id="s-30">91%</span><span class="l">of residents are within 30 minutes of a hospital</span></div>
+        <div class="stat"><span class="v" id="s-beyond30">23,763</span><span class="l">residents are further than 30 minutes</span></div>
+        <div class="stat"><span class="v" id="s-beyond60">1,699</span><span class="l">are more than an hour away</span></div>
+      </section>
+
+      <section class="curve-wrap" aria-labelledby="curve-h">
+        <h2 id="curve-h">Share of residents reached</h2>
+        <div class="curve" id="curve"></div>
+      </section>
+
+      <section class="find" aria-labelledby="find-h">
+        <h2 id="find-h">Find a settlement</h2>
+        <form id="find-form" class="find-form" autocomplete="off">
+          <label class="visually-hidden" for="find">Settlement name, in Latin or Greek letters</label>
+          <input id="find" type="search" list="settlement-list" placeholder="e.g. Samarina or Σαμαρίνα" spellcheck="false">
+          <datalist id="settlement-list"></datalist>
+          <button type="submit">Show route</button>
+        </form>
+        <p class="hint" id="find-msg">Or click any settlement dot on the map.</p>
+      </section>
+
+      <section class="view" aria-labelledby="view-h">
+        <h2 id="view-h">View</h2>
+        <div class="seg" role="radiogroup" aria-label="Map space">
+          <label><input type="radio" name="space" value="geo" checked><span>Geography</span></label>
+          <label><input type="radio" name="space" value="time"><span>Travel time</span></label>
+        </div>
+        <p class="hint" id="space-hint">Travel time moves every point along its bearing from its hospital to a distance proportional to its driving time, so slow mountain roads stretch outward.</p>
+        <label class="check"><input type="checkbox" id="iso-toggle" aria-describedby="iso-key"> <span>Travel-time bands in the background</span></label>
+        <div class="iso-key" id="iso-key" hidden>
+          <span><i style="--o:0"></i>0–15</span><span><i style="--o:.025"></i>15–30</span><span><i style="--o:.05"></i>30–45</span><span><i style="--o:.075"></i>45–60</span><span><i style="--o:.1"></i>60–90</span><span><i style="--o:.13"></i>90+ min</span>
+        </div>
+      </section>
+
+      <section class="legend" aria-labelledby="legend-h">
+        <h2 id="legend-h">Key</h2>
+        <div class="legend-block">
+          <h3>Residents travelling the road</h3>
+          <div id="width-legend" class="width-legend"></div>
+        </div>
+        <div class="legend-block">
+          <h3>Minutes still to drive to the hospital</h3>
+          <div class="ramp" aria-hidden="true"></div>
+          <div class="ramp-ticks" aria-hidden="true"><span>0</span><span>15</span><span>30</span><span>45</span><span>60</span><span>75+</span></div>
+          <p class="visually-hidden">Colour runs from dark copper at the hospital to pale gold 75 or more minutes away.</p>
+        </div>
+        <div class="legend-block legend-marks">
+          <span><i class="k-hosp" aria-hidden="true"></i>Hospital in the region</span>
+          <span><i class="k-hosp-out" aria-hidden="true"></i>Hospital outside it</span>
+          <span><i class="k-dot" aria-hidden="true"></i>Settlement</span>
+        </div>
+      </section>
+
+      <section class="units" aria-labelledby="units-h">
+        <h2 id="units-h">Residents beyond 30 minutes, by regional unit</h2>
+        <div id="unit-bars" class="unit-bars"></div>
+      </section>
+
+      <footer class="panel-foot">
+        <div class="foot-btns">
+          <button type="button" id="open-about">About this map</button>
+          <button type="button" id="open-data">Data table &amp; downloads</button>
+        </div>
+        <p class="credit">Roads © OpenStreetMap contributors (ODbL) · Population: ELSTAT 2021 census, processed by the author · Terrain: Copernicus DEM. Full credits in <a href="#" id="about-link">About</a>.</p>
+      </footer>
+    </div>
+  </main>
+
+  <div id="map" role="region" aria-label="Map of the routes from every settlement in Western Macedonia to its nearest hospital. Use the panel controls, the settlement finder or the data table for the same information without the map."></div>
+  <canvas id="morph" aria-hidden="true"></canvas>
+  <div id="tip" class="tip" role="tooltip" hidden></div>
+  <div id="loading" class="loading" role="status">Loading the road network…</div>
+
+  <dialog id="about" class="dialog" aria-labelledby="about-h">
+    <div class="dialog-inner">
+      <header class="dialog-head">
+        <h2 id="about-h">About this map</h2>
+        <button type="button" class="close" data-close aria-label="Close">×</button>
+      </header>
+      <div class="dialog-body prose">
+        <p>Every line on the map is part of somebody's fastest drive to the nearest general hospital. Routes from all <span data-k="populated">534</span> inhabited census settlements of Western Macedonia were calculated one by one and then merged where they share the same road, in the manner of moovel lab's <i>Roads to Rome</i>. Line width shows how many residents use a stretch of road; colour shows how many minutes of driving remain from that point.</p>
+
+        <h3>Method</h3>
+        <ul>
+          <li>Routes follow the fastest car route on <b>OpenStreetMap</b> roads to the nearest general hospital, including hospitals in neighbouring Greek regions where they are closer.</li>
+          <li>Speeds are set by road class and reduced for bends and for gradient (from the Copernicus elevation model). Unpaved roads and tracks are capped at 25&nbsp;km/h.</li>
+          <li>The last stretch, from a settlement's location to the nearest road, is walked at 5&nbsp;km/h.</li>
+          <li>Each settlement is counted with its permanent population from the 2021 census.</li>
+          <li>The “Travel time” view moves every point along its compass bearing from its hospital to a distance of <span data-k="kmpm">0.55</span>&nbsp;km per minute of driving (the typical, population-weighted ratio of straight-line distance to driving time in the region), so places that are slow to reach are pushed outward. Rings mark 15, 30, 45 and 60&nbsp;minutes.</li>
+        </ul>
+
+        <h3>Limits</h3>
+        <ul>
+          <li>These are model estimates, not measured journeys. There is no traffic, weather or winter road closure in the model, and no delay at junctions.</li>
+          <li>Only Greek hospitals are included. Hospitals across the border in Albania and North Macedonia are not counted, even where they are closer.</li>
+          <li>A settlement is a single point; residents of scattered hamlets may live further from the road.</li>
+        </ul>
+
+        <h3>Validation</h3>
+        <ul>
+          <li>Compared with Eurostat's official travel-time grid, the model is about 4–5% slower: a median difference of 1.3&nbsp;minutes, with 90% of grid cells within 10&nbsp;minutes.</li>
+          <li>Compared with the OSRM open routing engine, it is about 15% faster at the median.</li>
+        </ul>
+
+        <h3>Sources and credits</h3>
+        <ul id="sources"></ul>
+        <p class="small">Map rendering: <a href="https://maplibre.org/">MapLibre GL JS</a> (BSD-3-Clause, <a href="vendor/maplibre-gl/LICENSE.txt">licence</a>). No basemap tiles, fonts, cookies or trackers are loaded; everything is served from this site. Data exported <span data-k="generated"></span>.</p>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="data" class="dialog wide" aria-labelledby="data-h">
+    <div class="dialog-inner">
+      <header class="dialog-head">
+        <h2 id="data-h">Data table &amp; downloads</h2>
+        <button type="button" class="close" data-close aria-label="Close">×</button>
+      </header>
+      <div class="dialog-body">
+        <p class="downloads">Download the data (GeoJSON, WGS84):
+          <a href="data/settlements.geojson" download>settlements</a> ·
+          <a href="data/flows.geojson" download>route network</a> ·
+          <a href="data/hospitals.geojson" download>hospitals</a> ·
+          <a href="data/isochrones.geojson" download>travel-time bands</a> ·
+          <a href="data/summary.json" download>summary</a> ·
+          <a href="data/README.md">data dictionary</a>
+        </p>
+        <h3>Hospitals</h3>
+        <div class="table-scroll"><table id="t-hosp"></table></div>
+        <h3>Regional units</h3>
+        <div class="table-scroll"><table id="t-units"></table></div>
+        <h3>Settlements <span class="small" id="t-sett-note"></span></h3>
+        <div class="table-scroll tall"><table id="t-sett"></table></div>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+# local environment and caches
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+
+# downloaded source data (re-fetch with the scripts; too large for git)
+data/raw/
+
+# large intermediate files (regenerate with the scripts)
+data/processed/roads.npz
+data/processed/*.tif
+data/processed/admin.geojson
