@@ -24,7 +24,7 @@ const LAKES_ALONG = [{ match: 'Polyfytos', text: 'Polyfytos lake' }];
 let lakesFC = null;
 const LAKES = [
   { text: 'Prespa lakes', at: [21.0, 40.925] },
-  { text: 'Lake Kastoria', at: [21.29, 40.472] },
+  { text: 'Lake Kastoria', at: [21.302, 40.538] },
   { text: 'Lake Vegoritida', at: [21.86, 40.79] },
 ];
 const TOWNS = [
