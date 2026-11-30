@@ -28,7 +28,7 @@
     <p class="deck">Every village's quickest drive to its nearest hospital, drawn as one road network. The thicker the road, the more people depend on it to reach a hospital; the darker, the further away.</p>
     <p class="phone-deck">Thicker = more people depend on it · darker = further away</p>
     <div class="phone-key" aria-hidden="true"><span>near</span><div class="phone-ramp"></div><span>far</span></div>
-    <p class="tm-caption" id="tm-caption" hidden><b>Time map.</b> Each village is drawn as far from its hospital as the drive is long: the longer the drive, the further out. The inner ring is 30 minutes, the outer ring 60.</p>
+    <p class="tm-caption" id="tm-caption" hidden><b>Time map.</b> Each hospital becomes a dial. Every village sits in its true direction from the hospital, as far out as the drive is long. The inner ring is 30 minutes, the outer ring 60.</p>
     <p class="headline" id="headline">Most people here live close to a hospital, but about 24,000 live more than half an hour away.</p>
     <p class="counts" id="counts">Driving times are estimates, right to within about five minutes, in good conditions with no traffic or snow. Only general hospitals count, so a town with just a health centre still counts as far. Only the five hospitals in the region are included.</p>
   </header>
@@ -71,6 +71,10 @@
     <div class="key-block">
       <h3>People who rely on this road to reach a hospital</h3>
       <div id="width-legend" class="width-legend"></div>
+    </div>
+    <div class="key-block key-lines time-key">
+      <svg viewBox="0 0 52 12" aria-hidden="true"><path d="M2 11a22 22 0 0 1 22-9" fill="none" stroke="#8a7f73" stroke-width="1.2"/><path d="M28 11a22 22 0 0 1 22-9" fill="none" stroke="#8a7f73" stroke-width="1.2" stroke-dasharray="3.6 3"/></svg>
+      <span>Rings: 30 and 60 minutes; dotted rim: the longest drive</span>
     </div>
     <div class="key-block key-marks">
       <span><i class="k-hosp" aria-hidden="true"></i>Hospital</span>
@@ -152,7 +156,7 @@
           <li>Speeds depend on the type of road and drop on bends and steep slopes (slopes from Copernicus height data). Dirt roads: 25&nbsp;km/h at most.</li>
           <li>The short stretch from a village to the nearest road is counted at walking pace (5&nbsp;km/h).</li>
           <li>Each village or town counts with the number of people who lived there at the 2021 census.</li>
-          <li>The time map keeps each place in the same direction from its hospital but puts it <span data-k="kmpm">0.55</span>&nbsp;km away for every minute of driving (typical for the region), so hard-to-reach places move outward. Rings mark 30 and 60 minutes. Near Kastoria, the road round the lake stays at about the same driving time from the hospital while it changes direction, so on the time map it becomes a ring around the town. That is expected, not an error.</li>
+          <li>On the time map each hospital becomes a dial, drawn on one common scale (<span data-k="kmpm">0.55</span>&nbsp;km on the map for every minute of driving, typical for the region). Every village keeps its true direction from its hospital but sits as far out as its drive is long, so hard-to-reach places move outward. The five dials are then moved apart, starting from the hospitals' real positions, so they do not overlap; faint threads join hospitals whose villages are neighbours on the real map. Rings mark 30 and 60 minutes, and a dotted rim the longest drive. While the map changes, each hospital's real 30- and 60-minute lines appear for a moment and bend into these rings. Near Kastoria, the road round the lake stays at about the same driving time from the hospital while it changes direction, so on the time map it becomes a ring around the town. That is expected, not an error.</li>
         </ul>
 
         <h3>What it does not show</h3>

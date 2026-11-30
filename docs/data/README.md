@@ -18,10 +18,10 @@ modelled estimates, not measured journey times.
 | `region.geojson` | 36.4 kB | 1 | (Multi)Polygon |
 | `units.geojson` | 86.1 kB | 4 | (Multi)Polygon |
 | `lakes.geojson` | 44.4 kB | 19 | (Multi)Polygon |
-| `isochrones.geojson` | 0.96 MB | 6 | (Multi)Polygon |
+| `isolines.geojson` | 0.11 MB | 10 | MultiLineString |
 | `summary.json` | 2.7 kB | - | - |
 
-Total for the folder: 2.29 MB uncompressed (GitHub Pages serves gzip; expect
+Total for the folder: 1.44 MB uncompressed (GitHub Pages serves gzip; expect
 roughly a quarter of that over the wire).
 
 ## flows.geojson: the merged route tree ("roads to the hospital")
@@ -140,21 +140,28 @@ Lakes and reservoirs from OpenStreetMap intersecting the region's bounding box p
 (may be null), `water` (`lake`, `reservoir`, ... may be null). Several lakes are shared
 with North Macedonia and Albania (Prespa); only the OSM polygon as mapped is included.
 
-## isochrones.geojson
+## isolines.geojson
 
-Driving-time bands derived from `travel_time_hospital.tif` (100 m grid), lightly smoothed
-(3x3 median then Gaussian sigma 100 m), resampled to 25 m, small islands under 4 ha
-merged into their surroundings, simplified (~70 m) as one coverage, clipped
-to region.geojson and with lakes removed. One `MultiPolygon` per band; intended as a
-subtle background only (settlement `minutes` are the authoritative values).
+The 30- and 60-minute lines of the driving-time surface, drawn separately for each
+hospital inside the area it serves: the 100 m cells of `travel_time_hospital.tif` whose
+nearest hospital it is, assigned with the same road-node lookup and Dijkstra `source` as
+`02_travel_time.py`. The surface is smoothed for display (3x3 median, Gaussian sigma
+100 m, resampled to 25 m); islands and holes under 25 ha are merged away, corners are
+rounded (40 m), lines simplified (~70 m), clipped to region.geojson with lakes
+removed, and pieces shorter than 1 km dropped. Lines stop where the area
+served by one hospital meets another's, so each feature shows only that hospital's own
+line. Approximate; settlement `minutes` are the authoritative values. One
+`MultiLineString` per hospital and time; a hospital with no 60-minute line has no
+60-minute feature.
 
 | property | type | meaning |
 |---|---|---|
-| `band` | int 0..5 | 0: 0-15, 1: 15-30, 2: 30-45, 3: 45-60, 4: 60-90, 5: 90+ minutes |
-| `min` | int | lower bound, minutes (inclusive) |
-| `max` | int or null | upper bound, minutes (exclusive); null for the last band |
+| `hospital` | string | `label` of the hospital (join to hospitals.geojson) |
+| `minutes` | int | 30 or 60 |
 
-Note the isochrone bands (6, to 90+) differ from the settlement `band` (5, to 60+).
+**Time map.** Moving every vertex to its bearing from the hospital's `node` at a distance
+proportional to `minutes` turns each line into an arc of that hospital's 30- or 60-minute
+ring.
 
 ## summary.json
 
@@ -186,7 +193,7 @@ Note the isochrone bands (6, to 90+) differ from the settlement `band` (5, to 60
 - Settlement names: show `name` in Greek UI and `name_latin` otherwise; ELSTAT names are
   often in the formal form (`Αμύνταιον`, `Άργος Ορεστικόν`), so the Latin form keeps the
   final -n (`Amyntaion`), unlike everyday usage (`Amyntaio`).
-- Draw order suggestion: isochrones, lakes, units/region outline, flows (thin under
+- Draw order suggestion: lakes, units/region outline, isolines, flows (thin under
   thick: sort by `people` ascending at render time), settlements, hospitals.
 - Some routes leave the region ( residents); flows extend
   beyond region.geojson, so do not clip them to it. Hospitals with `residents == 0`

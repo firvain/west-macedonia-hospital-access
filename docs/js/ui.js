@@ -115,7 +115,7 @@ export function makeAreas(containers, D) {
   const scaleMax = Math.max(...areas.map(far));
   const instances = containers.map((root) => {
     const body = root.querySelector('.areas-body');
-    const sub = el('p', 'a-sub', 'Western Macedonia has four regional units, the former prefectures (νομοί): Kozani, Grevena, Kastoria and Florina. Bars show people more than 15 minutes from a hospital, coloured by minutes, on one scale. The tick follows the time slider; the faded part is already within reach.');
+    const sub = el('p', 'a-sub', 'Western Macedonia has four regional units, the former prefectures (νομοί): Kozani, Grevena, Kastoria and Florina. Bars show people more than 15 minutes from a hospital, coloured by minutes, on one scale. The tick and the line under each bar follow the time slider; the faded part is already within reach.');
     const head = el('div', 'area-head');
     head.setAttribute('aria-hidden', 'true');
     head.append(el('span'), el('span', 'num', 'up to 15 min'), el('span', null, 'more than 15 min →'));
@@ -140,19 +140,21 @@ export function makeAreas(containers, D) {
       const shade = sv('rect', { x: 0, y: 0, width: 0, height: 12, fill: '#fbf8f2', opacity: 0.62 });
       const mark = sv('line', { x1: 0, x2: 0, y1: -3, y2: 15, stroke: '#2b2420', 'stroke-width': 1.5, 'vector-effect': 'non-scaling-stroke' });
       svg.append(shade, mark);
-      const over30 = a.beyond(30);
+      // follows the slider: "More than T min: N people, x%"
       const farTxt = el('div', 'a-far');
-      farTxt.append('More than 30 min: ', el('b', null, `${fmt(over30)} people, ${pct(over30 / a.people)}`));
+      const tEl = el('span', 'a-t', '30'), nEl = el('span', 'a-n'), pEl = el('span', 'a-p');
+      const b = el('b');
+      b.append(nEl, ' people, ', pEl);
+      farTxt.append('More than ', tEl, ' min: ', b);
       row.append(name, near, svg, farTxt);
-      return { a, row, shade, mark, width: x };
+      return { a, row, shade, mark, width: x, tEl, nEl, pEl };
     });
     const legend = el('div', 'a-legend');
     legend.setAttribute('aria-hidden', 'true');
     BANDS.slice(1).forEach((b) => { const s = el('span'); const i = el('i'); i.style.background = b.color; s.append(i, `${b.label}`); legend.append(s); });
     legend.append(el('span', null, 'min'));
-    const live = el('p', 'a-live');
-    body.replaceChildren(sub, head, ...rows.map((r) => r.row), legend, live);
-    return { rows, live };
+    body.replaceChildren(sub, head, ...rows.map((r) => r.row), legend);
+    return { rows };
   });
 
   let lastKey = '';
@@ -163,16 +165,17 @@ export function makeAreas(containers, D) {
       if (k === lastKey) return;
       lastKey = k;
       for (const inst of instances) {
-        const parts = [];
         for (const r of inst.rows) {
           // people between 15 minutes and Tref sit left of the mark
           const reached = Math.max(0, (r.a.people - r.a.bands[0]) - r.a.beyond(Math.max(15, k)));
           const xm = (reached / scaleMax) * 200;
           r.shade.setAttribute('width', xm.toFixed(2));
           r.mark.setAttribute('x1', xm.toFixed(2)); r.mark.setAttribute('x2', xm.toFixed(2));
-          parts.push(`${r.a.area} ${fmt(r.a.beyond(k))}`);
+          const n = r.a.beyond(k);
+          r.tEl.textContent = String(k);
+          r.nEl.textContent = fmt(n);
+          r.pEl.textContent = pct(n / r.a.people);
         }
-        inst.live.textContent = `More than ${k} minutes away: ${parts.join(' · ')}`;
       }
     },
   };

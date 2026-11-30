@@ -48,7 +48,8 @@ button { font: inherit; color: inherit; }
 .progress.done { opacity: 0; transition: opacity .4s .2s; }
 
 /* hospital markers */
-.hosp { display: flex; align-items: center; gap: 6px; padding: 4px; margin: -4px; border: 0; background: none; cursor: pointer; }
+.hosp { display: block; padding: 4px; margin: 0; border: 0; background: none; cursor: pointer; }
+.hosp .name { position: absolute; left: 26px; top: 3px; text-align: left; }
 .hosp .sym { width: 16px; height: 16px; border-radius: 50%; background: var(--ink); flex: none; box-shadow: 0 0 0 2px var(--land); display: grid; place-items: center; }
 .hosp .sym::before { content: ""; width: 9px; height: 9px; background:
   linear-gradient(var(--land), var(--land)) center / 2.4px 9px no-repeat,
@@ -162,7 +163,7 @@ body.find-open .selcard { top: 186px; }
 .invite { margin: 10px 0 0; font-family: var(--serif); font-style: italic; font-size: 14px; color: var(--ink); }
 
 /* ---------- by area (bottom right) ---------- */
-.areas { position: fixed; z-index: 10; right: 8px; bottom: 32px; width: 336px; }
+.areas { position: fixed; z-index: 10; right: 8px; bottom: 32px; width: 356px; }
 .area-head, .area-row { display: grid; grid-template-columns: 84px 50px 1fr; column-gap: 8px; align-items: center; }
 .area-head { margin-top: 8px; font-size: 10.5px; color: var(--ink-3); line-height: 1.2; }
 .area-head .num { text-align: right; }
@@ -175,7 +176,6 @@ body.find-open .selcard { top: 186px; }
 .area-row .a-far b { color: var(--ink); font-weight: 600; }
 .area-row.hl .a-far b { color: var(--b3); }
 .areas .a-sub { margin: 0; font-size: 11.5px; color: var(--ink-3); line-height: 1.35; }
-.areas .a-live { margin: 8px 0 0; font-size: 12px; color: var(--ink); font-variant-numeric: tabular-nums; line-height: 1.4; min-height: 2.8em; }
 .areas .a-legend { display: flex; flex-wrap: wrap; gap: 2px 9px; margin-top: 5px; font-size: 11px; color: var(--ink-3); }
 .areas .a-legend span { display: inline-flex; align-items: center; gap: 3px; }
 .areas .a-legend i { width: 10px; height: 8px; display: inline-block; }
@@ -183,7 +183,7 @@ body.find-open .selcard { top: 186px; }
 /* ---------- time strip (bottom centre) ---------- */
 .timestrip {
   position: fixed; z-index: 12; left: 50%; transform: translateX(-50%); bottom: 20px;
-  width: min(660px, calc(100vw - 700px)); min-width: 460px; height: var(--strip-h);
+  width: min(660px, calc(100vw - 740px)); min-width: 460px; height: var(--strip-h);
   display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 8px 14px 6px 10px;
   background: var(--raised); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 1px 0 rgba(43, 36, 32, .06);
 }
@@ -331,3 +331,23 @@ td .gr { color: var(--ink-2); }
 
 /* in the time map the explanation takes the place of the headline figures */
 body.space-time #headline, body.space-time #counts { display: none; }
+
+/* five dials (time map) */
+.hosp .dial-cap { display: none; font-family: var(--serif); font-style: italic; font-weight: 400; font-size: 12px; color: var(--ink-2); }
+body.space-time .hosp .name { display: flex; flex-direction: column; line-height: 1.15; }
+body.space-time .hosp .dial-cap { display: block; font-size: 11.5px; line-height: 1.2; }
+body.space-time .story:not(.keep-note) .n { display: none; }
+.key-lines { display: grid; grid-template-columns: 52px 1fr; gap: 8px; align-items: center; font-size: 12.5px; color: var(--ink-2); }
+.key-lines svg { width: 52px; height: 12px; }
+body:not(.space-time) .time-key { display: none; }
+.story.clash, .lbl-ring.clash { visibility: hidden; }
+body:not(.rings-on) .lbl-ring { opacity: 0; visibility: hidden; }
+.story .n2 { display: none; }
+body.space-time .story.keep-note .n { display: none; }
+body.space-time .story.keep-note .n2 { display: block; font-family: var(--serif); font-style: italic; font-weight: 400; font-size: 12px; color: var(--ink-2); }
+.hosp.flip .name { left: auto; right: 26px; text-align: right; align-items: flex-end; }
+/* the per-row line follows the slider: fixed slots so it never changes width while playing */
+.area-row .a-far { height: 16px; line-height: 16px; font-size: 11.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.area-row .a-far .a-t { display: inline-block; min-width: 2ch; text-align: right; }
+.area-row .a-far .a-n { display: inline-block; min-width: 7ch; text-align: right; }
+.area-row .a-far .a-p { display: inline-block; min-width: 4ch; text-align: right; }

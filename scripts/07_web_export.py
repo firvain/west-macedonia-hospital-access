@@ -8,8 +8,9 @@ hospital, and writes compact WGS84 GeoJSON plus a data contract to docs/data/:
 
   flows.geojson        merged route tree, width = residents, per-vertex minutes
   settlements.geojson  ELSTAT 2021 settlements with minutes, band, Latin names
-  hospitals.geojson    15 hospitals with catchment statistics
-  region.geojson, units.geojson, lakes.geojson, isochrones.geojson
+  hospitals.geojson    hospitals with catchment statistics
+  region.geojson, units.geojson, lakes.geojson
+  isolines.geojson     30- and 60-minute lines, one set per hospital, inside the area it serves
   summary.json         totals, bands, cumulative curve, per-unit stats, sources
   README.md            the data contract
 
@@ -48,10 +49,12 @@ MAX_SPAN = 2.0          # minutes of travel time per flow feature (target)
 DENSIFY_DT = 0.25       # minutes; long edges get interpolated vertices before splitting
 FLOW_TOL = 10.0         # m, Douglas-Peucker tolerance for flow chains (EPSG:2100)
 POLY_TOL = 50.0         # m, region / units / lakes
-ISO_TOL = 70.0          # m, isochrones
+ISO_TOL = 70.0          # m, isolines
+ISO_MINUTES = [30, 60]  # isolines exported per hospital
+ISO_MIN_LEN = 1000.0    # m, shorter isoline pieces are dropped
+ISO_SPECK = 400         # cells of 25 m (25 ha): smaller islands/holes of the "within" mask are merged away
 BAND_BREAKS = [15, 30, 45, 60]
 BAND_LABELS = ["under 15 min", "15-30 min", "30-45 min", "45-60 min", "over 60 min"]
-ISO_BANDS = [(0, 15), (15, 30), (30, 45), (45, 60), (60, 90), (90, None)]
 UNIT_EN = {"Κοζανης": "Kozani", "Γρεβενων": "Grevena", "Καστοριας": "Kastoria", "Φλωρινας": "Florina"}
 UNIT_ADMIN = {"Kozani": "Κοζάνης", "Kastoria": "Καστοριάς", "Florina": "Φλώρινας", "Grevena": "Γρεβενών"}
 # ELSTAT gives municipalities in the unaccented genitive; nominative names for display
@@ -441,32 +444,61 @@ def build_polygons():
     return region_s, units_s, lakes, info
 
 
-def build_isochrones(region_s, lakes_union):
+def build_isolines(M, region_s, lakes_union):
+    """30- and 60-minute lines of the travel-time surface, split by the hospital each
+    raster cell is nearest to (assigned exactly as in 02_travel_time: the cell's best road
+    node by M["lookup"], then that node's Dijkstra `source`)."""
     with rasterio.open(P / "travel_time_hospital.tif") as src:
         a = src.read(1).astype("float64")
         tr = src.transform
-    a = ndimage.median_filter(a, size=3, mode="nearest")
-    a = ndimage.gaussian_filter(a, sigma=1.0, mode="nearest")
+    rows, cols = a.shape
+    cx = tr.c + (np.arange(cols) + 0.5) * tr.a
+    cy = tr.f + (np.arange(rows) + 0.5) * tr.e
+    GX, GY = np.meshgrid(cx, cy)
+    tot, node, _ = M["lookup"](GX.ravel(), GY.ravel())
+    raster_check = float(np.abs(tot.reshape(rows, cols).astype("float32") - a).max())
+    hmap = np.full(len(M["nx"]), -1, dtype=np.int16)
+    hmap[M["hnodes"]] = np.arange(len(M["hnodes"]))
+    H = hmap[M["source"][node]].reshape(rows, cols)
+    assert (H >= 0).all()
+
+    # the same smoothing as the old isochrone bands: 3x3 median, Gaussian 100 m, 25 m grid
+    s = ndimage.median_filter(a, size=3, mode="nearest")
+    s = ndimage.gaussian_filter(s, sigma=1.0, mode="nearest")
     Z = 4
-    a = ndimage.zoom(a, Z, order=1, mode="nearest", grid_mode=True)
+    s = ndimage.zoom(s, Z, order=1, mode="nearest", grid_mode=True)
     tr4 = tr * tr.scale(1 / Z, 1 / Z)
-    edges = [b for b, _ in ISO_BANDS[1:]]
-    cls = np.digitize(a, edges).astype(np.int16)
-    cls = rasterio.features.sieve(cls, size=64, connectivity=8)      # 64 cells of 25 m = 4 ha
-    parts = defaultdict(list)
-    for gj, v in rasterio.features.shapes(cls, transform=tr4, connectivity=8):
-        parts[int(v)].append(shape(gj))
-    bands = list(range(len(ISO_BANDS)))
-    geoms = np.array([shapely.union_all(parts[b]) if parts[b] else shapely.Polygon() for b in bands])
-    geoms = shapely.coverage_simplify(geoms, ISO_TOL)
-    out = []
-    for b, g in zip(bands, geoms):
-        g = g.intersection(region_s).difference(lakes_union)
-        if g.is_empty:
-            continue
-        lo, hi = ISO_BANDS[b]
-        out.append((b, lo, hi, g))
-    return out
+
+    # area served by each hospital (100 m cells), small enclaves merged into neighbours
+    Hs = rasterio.features.sieve(H.astype(np.int16), size=100, connectivity=8)
+    terr = defaultdict(list)
+    for gj, v in rasterio.features.shapes(Hs, transform=tr, connectivity=8):
+        terr[int(v)].append(shape(gj))
+    terr = {h: shapely.union_all(g) for h, g in terr.items()}
+
+    labels = [h["properties"]["label"] for h in M["hosp"]]
+    keep_area = region_s.difference(lakes_union)
+    out, info = [], {"raster_lookup_max_abs_diff": round(raster_check, 4)}
+    for m in ISO_MINUTES:
+        within = (s <= m).astype(np.uint8)
+        within = rasterio.features.sieve(within, size=ISO_SPECK, connectivity=8)
+        polys = [shape(gj) for gj, v in rasterio.features.shapes(within, transform=tr4, connectivity=8) if v == 1]
+        P_m = shapely.union_all(polys)
+        P_m = P_m.buffer(40, quad_segs=2).buffer(-40, quad_segs=2)        # round the 25 m stair steps
+        P_m = P_m.simplify(ISO_TOL, preserve_topology=True)
+        edge = P_m.boundary
+        for h, lab in enumerate(labels):
+            if h not in terr:
+                continue
+            g = edge.intersection(terr[h]).intersection(keep_area)
+            lines = [p for p in shapely.get_parts(g) if p.geom_type == "LineString"]
+            if lines:
+                g = shapely.line_merge(shapely.union_all(lines))
+            parts = [p for p in shapely.get_parts(g) if p.geom_type == "LineString" and p.length >= ISO_MIN_LEN]
+            info[f"isoline_{lab}_{m}_km"] = round(sum(p.length for p in parts) / 1000, 1)
+            if parts:
+                out.append((lab, m, shapely.MultiLineString(parts)))
+    return out, info
 
 
 # ---------------------------------------------------------------- main
@@ -523,9 +555,13 @@ def main():
                                                  "water": p.get("water")}))
     write_fc("lakes.geojson", lfe)
     lakes_union = shapely.union_all([g for g, _ in lakes])
-    iso = build_isochrones(region_s, lakes_union)
-    write_fc("isochrones.geojson", [feat(geom_json(poly_out(g)), {"band": b, "min": lo, "max": hi})
-                                    for b, lo, hi, g in iso])
+    iso, iso_info = build_isolines(M, region_s, lakes_union)
+    ife = []
+    for lab, m, g in iso:
+        gw = shapely.set_precision(to_wgs_geom(g), 1e-5)
+        ife.append(feat(geom_json(gw), {"hospital": lab, "minutes": m}))
+    write_fc("isolines.geojson", ife)
+    pinfo.update(iso_info)
 
     # ---- summary
     total = int(pop.sum())
@@ -557,7 +593,7 @@ def main():
     # ---- report
     stats = {}
     for name in ["flows.geojson", "settlements.geojson", "hospitals.geojson", "region.geojson",
-                 "units.geojson", "lakes.geojson", "isochrones.geojson", "summary.json"]:
+                 "units.geojson", "lakes.geojson", "isolines.geojson", "summary.json"]:
         path = OUT / name
         nfeat = len(json.loads(path.read_text())["features"]) if name.endswith("geojson") else None
         stats[name] = (path.stat().st_size, nfeat)
@@ -714,21 +750,28 @@ Lakes and reservoirs from OpenStreetMap intersecting the region's bounding box p
 (may be null), `water` (`lake`, `reservoir`, ... may be null). Several lakes are shared
 with North Macedonia and Albania (Prespa); only the OSM polygon as mapped is included.
 
-## isochrones.geojson
+## isolines.geojson
 
-Driving-time bands derived from `travel_time_hospital.tif` (100 m grid), lightly smoothed
-(3x3 median then Gaussian sigma 100 m), resampled to 25 m, small islands under 4 ha
-merged into their surroundings, simplified (~{iso_tol:.0f} m) as one coverage, clipped
-to region.geojson and with lakes removed. One `MultiPolygon` per band; intended as a
-subtle background only (settlement `minutes` are the authoritative values).
+The 30- and 60-minute lines of the driving-time surface, drawn separately for each
+hospital inside the area it serves: the 100 m cells of `travel_time_hospital.tif` whose
+nearest hospital it is, assigned with the same road-node lookup and Dijkstra `source` as
+`02_travel_time.py`. The surface is smoothed for display (3x3 median, Gaussian sigma
+100 m, resampled to 25 m); islands and holes under 25 ha are merged away, corners are
+rounded (40 m), lines simplified (~{iso_tol:.0f} m), clipped to region.geojson with lakes
+removed, and pieces shorter than {iso_min_km:.0f} km dropped. Lines stop where the area
+served by one hospital meets another's, so each feature shows only that hospital's own
+line. Approximate; settlement `minutes` are the authoritative values. One
+`MultiLineString` per hospital and time; a hospital with no 60-minute line has no
+60-minute feature.
 
 | property | type | meaning |
 |---|---|---|
-| `band` | int 0..5 | 0: 0-15, 1: 15-30, 2: 30-45, 3: 45-60, 4: 60-90, 5: 90+ minutes |
-| `min` | int | lower bound, minutes (inclusive) |
-| `max` | int or null | upper bound, minutes (exclusive); null for the last band |
+| `hospital` | string | `label` of the hospital (join to hospitals.geojson) |
+| `minutes` | int | 30 or 60 |
 
-Note the isochrone bands (6, to 90+) differ from the settlement `band` (5, to 60+).
+**Time map.** Moving every vertex to its bearing from the hospital's `node` at a distance
+proportional to `minutes` turns each line into an arc of that hospital's 30- or 60-minute
+ring.
 
 ## summary.json
 
@@ -760,7 +803,7 @@ Note the isochrone bands (6, to 90+) differ from the settlement `band` (5, to 60
 - Settlement names: show `name` in Greek UI and `name_latin` otherwise; ELSTAT names are
   often in the formal form (`Αμύνταιον`, `Άργος Ορεστικόν`), so the Latin form keeps the
   final -n (`Amyntaion`), unlike everyday usage (`Amyntaio`).
-- Draw order suggestion: isochrones, lakes, units/region outline, flows (thin under
+- Draw order suggestion: lakes, units/region outline, isolines, flows (thin under
   thick: sort by `people` ascending at render time), settlements, hospitals.
 - Some routes leave the region ({outside}); flows extend
   beyond region.geojson, so do not clip them to it. Hospitals with `residents == 0`
@@ -775,7 +818,7 @@ Note the isochrone bands (6, to 90+) differ from the settlement `band` (5, to 60
 def write_readme(stats, checks, summary):
     geo = {"flows.geojson": "LineString", "settlements.geojson": "Point", "hospitals.geojson": "Point",
            "region.geojson": "(Multi)Polygon", "units.geojson": "(Multi)Polygon",
-           "lakes.geojson": "(Multi)Polygon", "isochrones.geojson": "(Multi)Polygon", "summary.json": "-"}
+           "lakes.geojson": "(Multi)Polygon", "isolines.geojson": "MultiLineString", "summary.json": "-"}
     rows, tot = [], 0
     for k, (sz, nf) in stats.items():
         tot += sz
@@ -790,6 +833,7 @@ def write_readme(stats, checks, summary):
         skipped=checks["access_skipped_zero_length"], max_people=checks["max_people_on_feature"],
         n_sett=len(sett), n_hosp=len(hosp), n_in=sum(f["properties"]["in_region"] for f in hosp),
         symdiff=checks["region_vs_osm_symdiff_km2"], region_km2=checks["region_km2"], iso_tol=ISO_TOL,
+        iso_min_km=ISO_MIN_LEN / 1000,
         outside=", ".join(f"{f['properties']['label']} {f['properties']['residents']:,}" for f in hosp
                           if not f["properties"]["in_region"] and f["properties"]["residents"] > 0) + " residents",
         unused=", ".join(f["properties"]["label"] for f in hosp if f["properties"]["residents"] == 0))
