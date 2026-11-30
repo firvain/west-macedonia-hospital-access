@@ -24,10 +24,6 @@ const LAKES = [
   { text: 'Lake Kastoria', at: [21.302, 40.538] },
   { text: 'Lake Vegoritida', at: [21.86, 40.79] },
 ];
-const TOWNS = [
-  ['Άργος Ορεστικόν', 'Argos Orestiko'], ['Σιάτιστα', 'Siatista'], ['Αμύνταιον', 'Amyntaio'], ['Βελβεντός', 'Velvento'],
-  ['Σέρβια', 'Servia'], ['Νεάπολις', 'Neapoli'], ['Τσοτύλιον', 'Tsotyli'], ['Αιανή', 'Aiani'],
-];
 const STORIES = [
   { gr: 'Γράμος', en: 'Gramos', phone: true, below: true, note: (s) => `furthest village, ${mins(s.minutes)} min` },
   { gr: 'Δεσκάτη', en: 'Deskati', note: (s) => `largest town far from a hospital: ${fmt(s.population)} people, ${mins(s.minutes)} min` },
@@ -791,12 +787,11 @@ function wireFinder() {
 // dot and dropped where they would run into another name, a hospital label, a village note
 // or one of the panels.
 function setupVillageNames() {
-  const everyday = new Map(TOWNS);                       // formal census spelling -> everyday English
   const skip = new Set([...STORIES.map((st) => st.gr)]);
   const hospNames = new Set(D.hosp.keys());
   const places = D.S.filter((s) => s.population > 0 && !skip.has(s.name))
-    .map((s) => ({ s, text: everyday.get(s.name) || s.name_latin }))
-    .filter((p) => !hospNames.has(p.text) && p.text !== 'Ptolemais')
+    .filter((s) => !hospNames.has(s.name_latin) && s.name_latin !== 'Ptolemais')   // the hospital label already names these towns
+    .map((s) => ({ s, text: s.name }))                                                // Greek, exactly as the census gives it
     .sort((a, b) => b.s.population - a.s.population);
   const layer = el('div', 'vnames geo-only');
   layer.setAttribute('aria-hidden', 'true');
@@ -819,7 +814,7 @@ function setupVillageNames() {
         if (p.s.population < need) break;
         const pt = map.project(p.s.geo);
         if (pt.x < -20 || pt.y < -10 || pt.x > W + 20 || pt.y > H + 10) continue;
-        const w = p.text.length * 6.1 + 4, box = [pt.x + 4, pt.y - 8, pt.x + 6 + w, pt.y + 7];
+        const w = p.text.length * 6.6 + 4, box = [pt.x + 4, pt.y - 8, pt.x + 6 + w, pt.y + 7];
         if (taken.some((t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) continue;
         taken.push(box);
         let sp = spans.get(p.s.sid);
