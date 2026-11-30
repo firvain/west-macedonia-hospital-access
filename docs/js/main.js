@@ -19,10 +19,12 @@ const MOUNTAINS = [
   { text: 'Pindus', at: [21.13, 39.9] },
   { text: 'Vourinos', at: [21.655, 40.19] },
 ];
+// Long, narrow lakes get their name set along the water (name_en in lakes.geojson -> label).
+const LAKES_ALONG = [{ match: 'Polyfytos', text: 'Polyfytos lake' }];
+let lakesFC = null;
 const LAKES = [
   { text: 'Prespa lakes', at: [21.0, 40.925] },
   { text: 'Lake Kastoria', at: [21.29, 40.472] },
-  { text: 'Polyfytos lake', at: [22.0, 40.175] },
   { text: 'Lake Vegoritida', at: [21.86, 40.79] },
 ];
 const TOWNS = [
@@ -447,6 +449,68 @@ function wireMapEvents() {
 }
 
 // ---------- DOM markers ----------
+// ---------- a lake name that follows the water body ----------
+// Finds the lake's centre line (the midpoints across its long axis) and sets the name on it
+// as curved SVG text. The curve is recomputed in screen pixels whenever the zoom changes.
+function lakeCentreLine(ring, slices = 9) {
+  const P = ring.map(([lon, lat]) => { const m = maplibregl.MercatorCoordinate.fromLngLat([lon, lat]); return [m.x, m.y]; });
+  const cx = P.reduce((a, p) => a + p[0], 0) / P.length, cy = P.reduce((a, p) => a + p[1], 0) / P.length;
+  let sxx = 0, sxy = 0, syy = 0;
+  for (const [x, y] of P) { sxx += (x - cx) ** 2; sxy += (x - cx) * (y - cy); syy += (y - cy) ** 2; }
+  const th = 0.5 * Math.atan2(2 * sxy, sxx - syy), ux = Math.cos(th), uy = Math.sin(th);
+  const uv = P.map(([x, y]) => [(x - cx) * ux + (y - cy) * uy, -(x - cx) * uy + (y - cy) * ux]);
+  const lo = Math.min(...uv.map((p) => p[0])), hi = Math.max(...uv.map((p) => p[0]));
+  const a = lo + (hi - lo) * 0.14, b = hi - (hi - lo) * 0.14, step = (b - a) / slices;
+  // walk the shoreline and record where it crosses each slice; the mid of the crossings is the centre
+  const pts = [];
+  for (let i = 0; i <= slices; i++) {
+    const u = a + i * step, vs = [];
+    for (let k = 0; k < uv.length; k++) {
+      const p = uv[k], q = uv[(k + 1) % uv.length];
+      if ((p[0] - u) * (q[0] - u) <= 0 && p[0] !== q[0]) vs.push(p[1] + ((u - p[0]) / (q[0] - p[0])) * (q[1] - p[1]));
+    }
+    if (vs.length < 2) continue;
+    const v = (Math.min(...vs) + Math.max(...vs)) / 2;
+    pts.push([cx + u * ux - v * uy, cy + u * uy + v * ux]);
+  }
+  // light smoothing, then back to lon/lat
+  const sm = pts.map((p, i) => { const q = pts[Math.max(0, i - 1)], r = pts[Math.min(pts.length - 1, i + 1)]; return [(q[0] + 2 * p[0] + r[0]) / 4, (q[1] + 2 * p[1] + r[1]) / 4]; });
+  return sm.map(([x, y]) => new maplibregl.MercatorCoordinate(x, y).toLngLat());
+}
+function lakeNameAlong({ match, text }) {
+  const f = lakesFC && lakesFC.features.find((x) => (x.properties.name_en || '').includes(match));
+  if (!f) return;
+  const ring = f.geometry.type === 'Polygon' ? f.geometry.coordinates[0] : f.geometry.coordinates.reduce((a, p) => (p[0].length > a.length ? p[0] : a), []);
+  const line = lakeCentreLine(ring);
+  if (line.length < 3) return;
+  const mid = line[Math.floor(line.length / 2)];
+  const NS = 'http://www.w3.org/2000/svg', id = `lake-path-${match.toLowerCase()}`;
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'lake-along'); svg.setAttribute('width', '1'); svg.setAttribute('height', '1');
+  const path = document.createElementNS(NS, 'path'); path.setAttribute('id', id); path.setAttribute('fill', 'none');
+  const t = document.createElementNS(NS, 'text'); t.setAttribute('dy', '0.32em');
+  const tp = document.createElementNS(NS, 'textPath'); tp.setAttribute('href', `#${id}`); tp.setAttribute('startOffset', '50%'); tp.setAttribute('text-anchor', 'middle'); tp.textContent = text;
+  t.append(tp); svg.append(path, t);
+  marker(wrap(svg, 'geo-only phone-hide'), mid);
+  const draw = () => {
+    const o = map.project(mid);
+    let px = line.map((ll) => { const p = map.project(ll); return [p.x - o.x, p.y - o.y]; });
+    if (px[0][0] > px[px.length - 1][0]) px = px.reverse();            // always read left to right
+    // quadratic smoothing through the mid-points gives a gentle curve
+    let d = `M${px[0][0].toFixed(1)},${px[0][1].toFixed(1)}`;
+    for (let i = 1; i < px.length - 1; i++) {
+      const mx = (px[i][0] + px[i + 1][0]) / 2, my = (px[i][1] + px[i + 1][1]) / 2;
+      d += `Q${px[i][0].toFixed(1)},${px[i][1].toFixed(1)} ${mx.toFixed(1)},${my.toFixed(1)}`;
+    }
+    const e = px[px.length - 1]; d += `L${e[0].toFixed(1)},${e[1].toFixed(1)}`;
+    path.setAttribute('d', d);
+    // hide the name when the lake is too short on screen to carry it
+    const len = Math.hypot(e[0] - px[0][0], e[1] - px[0][1]);
+    svg.style.visibility = len < 95 ? 'hidden' : '';
+  };
+  draw();
+  map.on('zoom', draw);
+}
 function marker(elm, at, anchor = 'center', offset = [0, 0], cls = '') {
   const m = new maplibregl.Marker({ element: elm, anchor, offset }).setLngLat(at).addTo(map);
   if (cls) m.getElement().classList.add(cls);
@@ -480,6 +544,7 @@ function addMarkers() {
   }
   for (const m of MOUNTAINS) marker(wrap(el('div', 'lbl lbl-mtn', m.text), 'geo-only phone-hide'), m.at);
   for (const l of LAKES) marker(wrap(el('div', 'lbl lbl-lake', l.text), 'geo-only phone-hide'), l.at);
+  for (const l of LAKES_ALONG) lakeNameAlong(l);
   for (const [gr, en] of TOWNS) {
     const s = findPlace(gr);
     if (s) marker(wrap(el('div', 'lbl lbl-town', en), 'geo-only z9-only'), s.geo, 'top', [0, 3]);
@@ -757,6 +822,7 @@ async function boot() {
     return;
   }
   D = prepare(raw, { tall: phone.matches });
+  lakesFC = raw.lakes;
   state.max = Math.ceil(D.summary.slider_max);
   state.T = state.max;
 
