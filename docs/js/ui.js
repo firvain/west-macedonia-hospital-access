@@ -108,7 +108,7 @@ export function renderWidthLegend(container, zoom, peopleMax, hospital) {
 // ---------- by regional unit ----------
 // One question, four answers: how many people are more than T minutes from a hospital in each
 // regional unit. T follows the time slider (30 when the full network is shown). One plain bar per
-// row; its length is the number of people, on a scale set by the largest of the four.
+// row; its length is the share of that unit's own people (a full bar = everyone), a fixed scale.
 export function makeAreas(containers, D) {
   const areas = AREA_ORDER.map((a) => D.areas.find((x) => x.area === a));
   const instances = containers.map((root) => {
@@ -125,7 +125,7 @@ export function makeAreas(containers, D) {
       row.append(name, bar, val);
       return { a, row, fill, nEl, pEl };
     });
-    const sub = el('p', 'a-sub', 'By regional unit (the former prefectures). The share is of the people living in that unit. Move the time slider to change the minutes.');
+    const sub = el('p', 'a-sub', 'By regional unit (the former prefectures). Each bar is the share of that unit\u2019s people; a full bar is everyone. Move the time slider to change the minutes.');
     body.replaceChildren(...rows.map((r) => r.row), sub);
     return { rows, tEl };
   });
@@ -138,11 +138,11 @@ export function makeAreas(containers, D) {
       if (k === lastKey) return;
       lastKey = k;
       const vals = areas.map((a) => a.beyond(k));
-      const top = Math.max(1, ...vals);
       for (const inst of instances) {
         inst.tEl.textContent = String(k);
         inst.rows.forEach((r, i) => {
-          r.fill.style.width = `${((vals[i] / top) * 100).toFixed(1)}%`;
+          // fixed scale: the bar is this unit's share of its own people, so it only ever shrinks as people arrive
+          r.fill.style.width = `${((vals[i] / r.a.people) * 100).toFixed(1)}%`;
           r.nEl.textContent = fmt(vals[i]);
           // a few hundred people out of tens of thousands must not read as "0%"
           const share = vals[i] / r.a.people;
