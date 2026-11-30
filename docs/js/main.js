@@ -15,7 +15,6 @@ const REGION_BOUNDS = [[20.775, 39.83], [22.195, 40.943]];
 
 // Labels written for this map, in everyday English spellings.
 const MOUNTAINS = [
-  { text: 'Vourinos', at: [21.655, 40.19] },
 ];
 // Long, narrow lakes get their name set along the water (name_en in lakes.geojson -> label).
 const LAKES_ALONG = [{ match: 'Polyfytos', text: 'Polyfytos lake' }];
@@ -788,24 +787,9 @@ function wireFinder() {
 }
 
 // ---------- headline ----------
+// The headline paragraph was removed at the owner's request; only the short
+// 'what this counts' note is copied into the phone sheet.
 function writeHeadline() {
-  const total = D.total;
-  const within30 = reachedAt(D, 30);
-  const beyond = (t) => total - reachedAt(D, t);
-  const near10 = Math.round((reachedAt(D, 15) / total) * 10);
-  const b30 = roundNice(beyond(30)), b60 = roundNice(beyond(60));
-  const g = D.areas.find((a) => a.area === 'Grevena');
-  const g10 = Math.round((g.beyond(30) / g.people) * 10);
-  const make = (root) => {
-    const b = (t) => el('b', null, t);
-    root.replaceChildren(
-      'Most people here live close to a hospital: about ', b(`${near10} in 10`), ' are within a 15-minute drive. But about ',
-      b(fmt(b30)), ' people live more than half an hour away, and ', b(fmt(b60)),
-      ` of them more than an hour. The regional unit of Grevena is the worst off: ${g10} in 10 people there are more than half an hour from a hospital.`,
-    );
-  };
-  make($('headline'));
-  make($('more-headline'));
   $('more-counts').textContent = $('counts').textContent;
 }
 
