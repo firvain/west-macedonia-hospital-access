@@ -7,12 +7,14 @@
 // lightest step 2.45 / 2.20 / 2.60 : 1 (floor 2:1). Contrast of the darker steps on land:
 // 3.8, 6.0, 9.4 and 13.7 : 1.
 
+// Bands are (0, 15], (15, 30], (30, 45], (45, 60] and over 60 minutes, so "more than 30
+// minutes" everywhere on the page means the last three bands.
 export const BANDS = [
-  { min: 0, max: 15, color: '#d28c50', label: 'up to 15' },
-  { min: 15, max: 30, color: '#ba632d', label: '15–30' },
-  { min: 30, max: 45, color: '#9a3f1c', label: '30–45' },
-  { min: 45, max: 60, color: '#6d291d', label: '45–60' },
-  { min: 60, max: Infinity, color: '#431613', label: 'over 60' },
+  { min: 0, color: '#d28c50' },
+  { min: 15, color: '#ba632d' },
+  { min: 30, color: '#9a3f1c' },
+  { min: 45, color: '#6d291d' },
+  { min: 60, color: '#431613' },
 ];
 
 export const bandOf = (minutes) => {
@@ -24,22 +26,25 @@ export const colorAt = (minutes) => BANDS[bandOf(minutes)].color;
 // Minutes left for a road: its midpoint.
 export const midMinutes = ['/', ['+', ['get', 't0'], ['get', 't1']], 2];
 
-export function colorExpr(input = midMinutes) {
-  const out = ['step', input, BANDS[0].color];
-  for (let i = 1; i < BANDS.length; i++) out.push(BANDS[i].min, BANDS[i].color);
+// MapLibre's step switches at >= its stop; nudging each stop up keeps a road whose midpoint is
+// exactly 15, 30, 45 or 60 minutes in the same band as bandOf() puts it (the lower one).
+export function colorExpr() {
+  const out = ['step', midMinutes, BANDS[0].color];
+  for (let i = 1; i < BANDS.length; i++) out.push(BANDS[i].min + 1e-6, BANDS[i].color);
   return out;
 }
 
-// Width: square root of people, so a road's area grows with the people on it.
+// Width grows with the square root of people.
 export const PEOPLE_REF = 80000;
 // [zoom, width for 1 person, width for PEOPLE_REF people]
+// the thinnest road is at least 1 px from the default zoom up, so the dark bands stay apart
 const WIDTH_STOPS = [
-  [5, 0.4, 4],
-  [7, 0.6, 7],
-  [8, 0.7, 10],
-  [9, 0.9, 15],
-  [11, 1.3, 26],
-  [14, 2, 56],
+  [5, 0.6, 4],
+  [7, 0.9, 7],
+  [8, 1.05, 10],
+  [9, 1.2, 15],
+  [11, 1.5, 26],
+  [14, 2.2, 56],
 ];
 const BASE = 1.6;
 // people on a road: by default its final number; the journeys animation can pass the number

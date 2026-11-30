@@ -21,14 +21,15 @@
 </head>
 <body>
   <div class="progress" id="progress" aria-hidden="true"><i></i></div>
+  <p class="status" id="status" role="alert" hidden></p>
 
   <header class="titleblock" id="titleblock">
-    <p class="kicker">Western Macedonia · 2021</p>
+    <p class="kicker">Western Macedonia · population: 2021 census</p>
     <h1>Roads to the hospital</h1>
     <p class="deck">Every village's quickest drive to its nearest hospital, drawn as one road network. The thicker the road, the more people depend on it to reach a hospital; the darker, the further away.</p>
     <p class="phone-deck">Thicker = more people depend on it · darker = further away</p>
-    <div class="phone-key" aria-hidden="true"><span>near</span><div class="phone-ramp"></div><span>far</span></div>
-    <p class="counts" id="counts">Driving times are estimates, right to within about five minutes, in good conditions with no traffic or snow. Only general hospitals count, so a town with just a health centre still counts as far. Only the five hospitals in the region are included.</p>
+    <div class="phone-key" aria-hidden="true"><span>0 min</span><div class="phone-ramp"></div><span>60+</span></div>
+    <p class="counts" id="counts">Driving times are estimates for good conditions, with no traffic or snow: usually within 5 minutes, and within 10 minutes for nine villages in ten. Only general hospitals count, so a town with just a health centre still counts as far. Only the five hospitals in the region are included.</p>
   </header>
 
   <nav class="tools" aria-label="Map tools">
@@ -45,21 +46,23 @@
     <form id="find-form" class="find-form" autocomplete="off">
       <label for="find">Find your village or town</label>
       <div class="find-row">
-        <input id="find" type="search" list="settlement-list" placeholder="e.g. Samarina or Σαμαρίνα" spellcheck="false">
+        <input id="find" type="search" list="settlement-list" placeholder="e.g. Samarina" spellcheck="false" aria-describedby="find-msg">
         <button type="submit">Show the drive</button>
       </div>
       <datalist id="settlement-list"></datalist>
-      <p class="hint" id="find-msg">Type a name in Greek or English letters.</p>
+      <p class="hint" id="find-msg" role="status">Greek or English letters; everyday spellings work too.</p>
+      <ul class="find-results" id="find-results" hidden></ul>
     </form>
   </div>
 
-  <section class="selcard card" id="selection" hidden aria-live="polite" aria-label="Selected on the map">
-    <button type="button" class="close small" id="sel-clear" aria-label="Clear the selection">×</button>
-    <div class="sel-body" id="sel-body"></div>
+  <section class="selcard card" id="selection" hidden aria-label="Selected on the map">
+    <button type="button" class="close small" id="sel-clear" aria-label="Close and go back">×</button>
+    <div class="sel-body" id="sel-body" aria-live="polite"></div>
   </section>
 
   <section class="key" id="key" aria-labelledby="key-h">
     <h2 id="key-h">How to read the map</h2>
+    <p class="key-time time-key">Each hospital is at the centre of its circle. The further out a village is drawn, the longer its drive.</p>
     <div class="key-block">
       <h3>Minutes left to the hospital</h3>
       <div class="swatches" id="swatches" aria-hidden="true"></div>
@@ -70,37 +73,40 @@
       <h3>People who rely on this road to reach a hospital</h3>
       <div id="width-legend" class="width-legend"></div>
     </div>
-    <div class="key-block key-lines time-key">
-      <svg viewBox="0 0 52 12" aria-hidden="true"><path d="M2 11a22 22 0 0 1 22-9" fill="none" stroke="#8a7f73" stroke-width="1.2"/><path d="M28 11a22 22 0 0 1 22-9" fill="none" stroke="#8a7f73" stroke-width="1.2" stroke-dasharray="3.6 3"/></svg>
-      <span>Rings: 30 and 60 minutes; dotted rim: the longest drive</span>
+    <div class="key-block key-rings time-key">
+      <span><svg viewBox="0 0 30 10" aria-hidden="true"><line x1="1" x2="29" y1="5" y2="5" stroke="#8a7f73" stroke-width="1.3"/></svg>30 min</span>
+      <span><svg viewBox="0 0 30 10" aria-hidden="true"><line x1="1" x2="29" y1="5" y2="5" stroke="#8a7f73" stroke-width="1.3" stroke-dasharray="4 3.3"/></svg>60 min</span>
+      <span><svg viewBox="0 0 30 10" aria-hidden="true"><line x1="1" x2="29" y1="5" y2="5" stroke="#8a7f73" stroke-width="1.3" stroke-dasharray="1.3 3.2" stroke-linecap="round"/></svg>longest drive</span>
     </div>
     <div class="key-block key-marks">
       <span><i class="k-hosp" aria-hidden="true"></i>Hospital</span>
       <span><i class="k-dot" aria-hidden="true"></i>Village or town</span>
-      <span class="k-trav-row"><i class="k-trav" aria-hidden="true"></i>Driver on the way (when playing)</span>
+      <span><i class="k-trav" aria-hidden="true"></i>One dot = one village's driver, all leaving at once (not real traffic)</span>
     </div>
     <p class="invite">Click a road or village to see its drive.</p>
   </section>
 
   <section class="areas" id="areas" aria-labelledby="areas-h">
-    <h2 id="areas-h">How far people live from a hospital, by regional unit</h2>
-    <div class="areas-body"></div>
+    <h2 id="areas-h">People more than 30 minutes from a hospital</h2>
+    <div class="areas-body"><p class="a-sub">Loading…</p></div>
   </section>
 
   <section class="timestrip" id="timestrip" aria-label="Time">
-    <button id="play" class="play" type="button" aria-label="Play: watch everyone drive to the hospital">
+    <button id="play" class="play" type="button" aria-label="Play: watch everyone drive to the hospital" title="Play or pause (Space)" aria-keyshortcuts="Space">
       <svg class="i-play" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4l10 6-10 6z"/></svg>
       <svg class="i-pause" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 4h3.5v12H5zM11.5 4H15v12h-3.5z"/></svg>
       <svg class="i-replay" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4a6 6 0 1 1-5.6 3.9l1.9.7A4 4 0 1 0 10 6v2.5L6.5 5 10 1.5z"/></svg>
       <span class="play-label" id="play-label">Play</span>
     </button>
+    <span class="kbd-hint" aria-hidden="true">or press <kbd>Space</kbd></span>
     <div class="slider-wrap">
-      <div class="spark" id="spark" aria-hidden="true"></div>
-      <label class="visually-hidden" for="slider">Driving time to the hospital, in minutes</label>
+      <div class="spark" id="spark" role="img" aria-label="Curve: the share of people who have reached a hospital after each number of minutes. Half arrive within about 7 minutes, nine in ten within 30."></div>
+      <span class="spark-hint" aria-hidden="true">curve: share of people arrived</span>
+      <label class="visually-hidden" for="slider">Minutes since everyone set off</label>
       <input id="slider" type="range" min="0" max="102" step="1" value="102">
       <div class="ticks" id="ticks" aria-hidden="true"></div>
     </div>
-    <p class="counter" id="counter" aria-hidden="true">All roads shown.</p>
+    <p class="counter" id="counter" aria-hidden="true">Loading the road network…</p>
     <p class="visually-hidden" id="counter-live" aria-live="polite"></p>
   </section>
 
@@ -116,7 +122,6 @@
     <span id="credit-text">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · Census 2021: ELSTAT · Road slopes: Copernicus height data · <button type="button" class="linklike" data-open-about>Sources</button></span>
   </div>
 
-
   <div id="map" role="region" aria-label="Map of the quickest drives from every village and town in Western Macedonia to its nearest hospital. Use the controls, the village search or the data table for the same information without the map."></div>
   <canvas id="morph" aria-hidden="true"></canvas>
   <div id="tip" class="tip" role="tooltip" hidden></div>
@@ -129,7 +134,7 @@
       </header>
       <div class="dialog-body">
         <p class="counts" id="more-counts"></p>
-        <section class="areas in-sheet" aria-label="How far people live from a hospital, by regional unit"><h3>How far people live from a hospital, by regional unit</h3><div class="areas-body"></div></section>
+        <section class="areas in-sheet" aria-labelledby="more-areas-h"><h3 id="more-areas-h">People more than 30 minutes from a hospital</h3><div class="areas-body"></div></section>
         <div class="sheet-btns">
           <button type="button" class="tbtn" data-open-about>About this map</button>
           <button type="button" class="tbtn" data-open-data>Data &amp; downloads</button>
@@ -147,20 +152,20 @@
       </header>
       <div class="dialog-body prose">
         <p>We worked out the quickest drive from each of the <span data-k="populated">534</span> inhabited villages and towns in Western Macedonia to its nearest hospital, then joined drives that share a road (an idea from moovel lab's <i>Roads to Rome</i>). The thicker the road, the more people depend on it to reach a hospital; the colour shows the minutes still to drive. The numbers are not traffic counts. They show how many people live along each road's way to the hospital, not how many drive it on a given day.</p>
-        <p>Press Play and everyone sets off from home at the same moment. Each moving dot is one village's driver, not a car or a person; a road appears, and grows wider, as the drivers from further out pass along it. It is an illustration of driving time, not of traffic.</p>
+        <p>Press Play and every village sets off at the same moment. Each moving dot stands for one village's drive, not a car, an ambulance or a person; a road appears, and grows wider, as the drives from further out pass along it. It shows how long the drives are, not real or live traffic.</p>
 
         <h3>How it was worked out</h3>
         <ul>
-          <li>Each drive is the quickest car route on OpenStreetMap roads to the nearest of the five general hospitals in Western Macedonia: Kozani, Ptolemaida, Florina, Kastoria and Grevena.</li>
+          <li>Each drive is the quickest car route on OpenStreetMap roads (data extracted on 29 November 2026) to the nearest of the five general hospitals in Western Macedonia: Kozani, Ptolemaida, Florina, Kastoria and Grevena.</li>
           <li>Speeds depend on the type of road and drop on bends and steep slopes (slopes from Copernicus height data). Dirt roads: 25&nbsp;km/h at most.</li>
           <li>The short stretch from a village to the nearest road is counted at walking pace (5&nbsp;km/h).</li>
           <li>Each village or town counts with the number of people who lived there at the 2021 census.</li>
-          <li>On the time map each hospital becomes a dial, drawn on one common scale (<span data-k="kmpm">0.55</span>&nbsp;km on the map for every minute of driving, typical for the region). Every village keeps its true direction from its hospital but sits as far out as its drive is long, so hard-to-reach places move outward. The five dials are then moved apart, starting from the hospitals' real positions, so they do not overlap; faint threads join hospitals whose villages are neighbours on the real map. Rings mark 30 and 60 minutes, and a dotted rim the longest drive. While the map changes, each hospital's real 30- and 60-minute lines appear for a moment and bend into these rings. Near Kastoria, the road round the lake stays at about the same driving time from the hospital while it changes direction, so on the time map it becomes a ring around the town. That is expected, not an error.</li>
+          <li>On the time map each hospital sits at the centre of its own circle, all drawn to one scale (<span data-k="kmpm">0.55</span>&nbsp;km on the map for every minute of driving). Every village keeps its true direction from its hospital but is drawn as far out as its drive is long. The circles mark 30 and 60 minutes; a short dotted arc marks the longest drive. The five circles are moved apart so they do not overlap, so their positions only roughly follow the real map. Near Kastoria the road round the lake keeps about the same driving time while it changes direction, so on the time map it draws a ring around the town.</li>
         </ul>
 
         <h3>What it does not show</h3>
         <ul>
-          <li>These are calculated drive times, not measured trips. They ignore traffic, weather, snow and winter road closures, and waiting at junctions. They are good to within about five minutes, so treat the 30-minute line as a guide, not a sharp border.</li>
+          <li>These are calculated drive times, not measured trips. They ignore traffic, weather, snow and winter road closures, and waiting at junctions. They are usually within 5 minutes, and within 10 minutes for nine villages in ten, so treat the 30-minute line as a guide, not a sharp border.</li>
           <li>Only general hospitals count. A town with a health centre but no general hospital still counts as far.</li>
           <li>Only the five hospitals in the region are counted. Hospitals in neighbouring regions, and across the border in Albania and North Macedonia, are not, even where they are closer. This affects 12 villages and 720 people on the eastern and southern edges, mostly by about a minute.</li>
           <li>Each village is treated as one point; people in outlying houses may live further from the road.</li>
@@ -186,24 +191,44 @@
         <button type="button" class="close" data-close aria-label="Close">×</button>
       </header>
       <div class="dialog-body">
-        <p class="downloads">Spreadsheets (CSV, opens in Excel or LibreOffice):
-          <button type="button" class="linklike" id="csv-villages">villages and towns</button> ·
-          <button type="button" class="linklike" id="csv-areas">by regional unit</button>
-        </p>
-        <p class="downloads">Map files (GeoJSON):
+        <h3>Spreadsheets</h3>
+        <ul class="downloads">
+          <li>Villages and towns: <button type="button" class="linklike" id="csv-villages">standard CSV</button> · <button type="button" class="linklike" id="csv-villages-gr">for Excel with Greek settings (semicolons, decimal commas)</button></li>
+          <li>Regional units, with a whole-region row: <button type="button" class="linklike" id="csv-areas">standard CSV</button> · <button type="button" class="linklike" id="csv-areas-gr">for Excel with Greek settings</button></li>
+        </ul>
+        <details class="colguide">
+          <summary>What each column means</summary>
+          <table>
+            <thead><tr><th scope="col">Column</th><th scope="col">Meaning</th><th scope="col">Unit</th></tr></thead>
+            <tbody>
+              <tr><td>code</td><td>Census code of the village or town (ELSTAT)</td><td>–</td></tr>
+              <tr><td>name_greek, name_latin</td><td>Census name in Greek, and in English letters</td><td>–</td></tr>
+              <tr><td>municipality_greek, municipality_latin</td><td>Municipality the place belongs to</td><td>–</td></tr>
+              <tr><td>regional_unit</td><td>Regional unit (former prefecture)</td><td>–</td></tr>
+              <tr><td>people_2021</td><td>People living there at the 2021 census</td><td>people</td></tr>
+              <tr><td>drive_minutes</td><td>Calculated drive to the nearest hospital, including the short walk to the road</td><td>minutes</td></tr>
+              <tr><td>nearest_hospital</td><td>The hospital that drive leads to</td><td>–</td></tr>
+              <tr><td>up_to_15_min … over_60_min</td><td>People whose drive falls in each band (15_to_30_min means more than 15, up to 30)</td><td>people</td></tr>
+              <tr><td>more_than_30_min</td><td>People whose drive is more than 30 minutes</td><td>people</td></tr>
+              <tr><td>percent_more_than_30_min</td><td>The same as a share of the row's people</td><td>%</td></tr>
+            </tbody>
+          </table>
+        </details>
+        <p class="downloads">Map files for GIS software (GeoJSON):
           <a href="data/settlements.geojson" download>villages and towns</a> ·
           <a href="data/flows.geojson" download>road network</a> ·
-          <a href="data/hospitals.geojson" download>hospitals</a> ·
-          <a href="data/summary.json" download>summary</a> ·
-          <a href="data/README.md">what each column means</a>
+          <a href="data/hospitals.geojson" download>hospitals</a>
         </p>
-        <h3>Hospitals</h3>
-        <div class="table-scroll"><table id="t-hosp"></table></div>
-        <h3>Regional units</h3>
-        <div class="table-scroll"><table id="t-units"></table></div>
-        <h3>Villages and towns</h3>
-        <p class="small" id="t-sett-note"></p>
-        <div class="table-scroll tall"><table id="t-sett"></table></div>
+        <div id="tables-wrap">
+          <h3>Hospitals</h3>
+          <div class="table-scroll"><table id="t-hosp"></table></div>
+          <h3>Regional units</h3>
+          <div class="table-scroll"><table id="t-units"></table></div>
+          <h3>Villages and towns</h3>
+          <p class="small" id="t-sett-note"></p>
+          <p class="small scroll-hint">Scroll sideways for more columns →</p>
+          <div class="table-scroll tall"><table id="t-sett"></table></div>
+        </div>
       </div>
     </div>
   </dialog>

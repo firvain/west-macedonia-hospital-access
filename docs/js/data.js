@@ -1,4 +1,4 @@
-// Loading and preparing the exported data (see data/README.md for the contract).
+// Loading and preparing the exported data.
 import { bandOf, BANDS } from './scales.js';
 
 const BASE = 'data/';
@@ -41,21 +41,27 @@ const merc = ([lon, lat]) => {
 const unmerc = ([x, y]) => [x * 360 - 180, (Math.atan(Math.exp((0.5 - y) * 2 * Math.PI)) * 360) / Math.PI - 90];
 // km frame (x east, y north) around the region centre
 const ORIGIN = merc([21.48, LAT0]);
-const toKm = (ll) => { const [x, y] = merc(ll); return [(x - ORIGIN[0]) / MERC_PER_KM, -(y - ORIGIN[1]) / MERC_PER_KM]; };
-const fromKm = ([x, y]) => unmerc([ORIGIN[0] + x * MERC_PER_KM, ORIGIN[1] - y * MERC_PER_KM]);
+export const toKm = (ll) => { const [x, y] = merc(ll); return [(x - ORIGIN[0]) / MERC_PER_KM, -(y - ORIGIN[1]) / MERC_PER_KM]; };
+export const fromKm = ([x, y]) => unmerc([ORIGIN[0] + x * MERC_PER_KM, ORIGIN[1] - y * MERC_PER_KM]);
 
-// Five dials: each hospital's villages keep their direction from the hospital and sit
-// as far out as the drive is long (kmPerMin km per minute, one scale for all five).
-// The dial centres start at the hospitals' real positions and are pushed apart until no
-// two dials (plus a gap) overlap; a deterministic pairwise separation.
+// Room kept under each dial for its caption, in km of the time map.
+const CAPTION_KM = 14;
+
+// Five dials: each hospital's villages keep their direction from the hospital and sit as far
+// out as the drive is long (kmPerMin km per minute, one scale for all five). The dial centres
+// start at the hospitals' real positions and are pushed apart until no two dials (with their
+// captions and a gap) overlap; a deterministic pairwise separation, then a gentle pull together.
 function layoutDials(hosp, radiusMin, kmPerMin, { tall = false, gapKm = 7 } = {}) {
   const labels = [...hosp.keys()];
-  const R = labels.map((l) => radiusMin.get(l) * kmPerMin);
+  const R = labels.map((l) => radiusMin.get(l) * kmPerMin + CAPTION_KM / 2);
   const real = labels.map((l) => toKm(hosp.get(l).node));
-  // on a phone the start positions are squeezed sideways so the dials stack into a column
-  const C = real.map(([x, y]) => (tall ? [x * 0.35, y * 1.6] : [x, y]));
+  // on an upright phone the start positions are squeezed sideways so the dials stack into a
+  // column; on a phone held sideways (tall === 'wide') they are spread into a row instead
+  const wide = tall === 'wide';
+  if (wide) tall = false;
+  const C = real.map(([x, y]) => (tall ? [x * 0.3, y * 1.8] : wide ? [x * 2.4, y * 0.25] : [x, y]));
   const separate = () => {
-    for (let it = 0; it < 600; it++) {
+    for (let it = 0; it < 800; it++) {
       let moved = false;
       for (let i = 0; i < C.length; i++) {
         for (let j = i + 1; j < C.length; j++) {
@@ -74,15 +80,13 @@ function layoutDials(hosp, radiusMin, kmPerMin, { tall = false, gapKm = 7 } = {}
     }
   };
   separate();
-  // then draw the dials together a little at a time, separating again after each step,
-  // so the arrangement is compact but keeps its geographic order
   for (let round = 0; round < 60; round++) {
     const cx = C.reduce((a, c) => a + c[0], 0) / C.length, cy = C.reduce((a, c) => a + c[1], 0) / C.length;
-    for (const c of C) { c[0] += (cx - c[0]) * 0.04; c[1] += (cy - c[1]) * 0.04; }
+    for (const c of C) { c[0] += (cx - c[0]) * (wide ? 0.015 : 0.04); c[1] += (cy - c[1]) * (tall ? 0.02 : 0.04); }
     separate();
   }
   const out = new Map();
-  labels.forEach((l, i) => out.set(l, { centreKm: C[i], realKm: real[i], rKm: R[i], centre: fromKm(C[i]) }));
+  labels.forEach((l, i) => out.set(l, { centreKm: C[i], realKm: real[i], rKm: radiusMin.get(l) * kmPerMin, centre: fromKm(C[i]) }));
   return out;
 }
 
@@ -95,10 +99,11 @@ function dialPoint(p, dial, minutes, kmPerMin) {
   const r = minutes * kmPerMin;
   return fromKm([dial.centreKm[0] + (dx / d) * r, dial.centreKm[1] + (dy / d) * r]);
 }
-function circle(dial, rKm, n = 180) {
-  const out = [];
-  for (let i = 0; i <= n; i++) {
-    const a = (i / n) * 2 * Math.PI;
+// a circle (or an arc from a0 to a1, radians clockwise from north) round a dial centre
+export function arc(dial, rKm, a0 = 0, a1 = 2 * Math.PI, n = 180) {
+  const out = [], steps = Math.max(8, Math.round((n * (a1 - a0)) / (2 * Math.PI)));
+  for (let i = 0; i <= steps; i++) {
+    const a = a0 + ((a1 - a0) * i) / steps;
     out.push(fromKm([dial.centreKm[0] + Math.sin(a) * rKm, dial.centreKm[1] + Math.cos(a) * rKm]));
   }
   return out;
@@ -106,10 +111,10 @@ function circle(dial, rKm, n = 180) {
 
 // ---------- preparation ----------
 export function prepare(raw, { tall = false } = {}) {
-  const { flows, settlements, hospitals, isolines, summary } = raw;
+  const { flows, settlements, hospitals, summary } = raw;
 
   const hosp = new Map();
-  for (const f of hospitals.features) hosp.set(f.properties.label, { ...f.properties, point: f.geometry.coordinates });
+  for (const f of hospitals.features) hosp.set(f.properties.label, { ...f.properties });
 
   // Scale for the time map: population-weighted median of straight-line km per minute
   // between each village and its hospital, so a typical place stays roughly where it is.
@@ -128,28 +133,9 @@ export function prepare(raw, { tall = false } = {}) {
   for (const [r, w] of ratios) { acc += w; if (acc >= totW / 2) { kmPerMin = r; break; } }
   kmPerMin = Math.round(kmPerMin * 100) / 100;
 
-  // Each dial is as large as its longest drive (or its 60-minute line, if that is further).
-  const longest = new Map([...hosp.keys()].map((l) => [l, 0]));
-  for (const f of flows.features) longest.set(f.properties.hospital, Math.max(longest.get(f.properties.hospital), f.properties.t1));
-  const hasLine = new Set(isolines.features.map((f) => `${f.properties.hospital}|${f.properties.minutes}`));
-  const radiusMin = new Map();
-  for (const [l, m] of longest) {
-    const lines = [30, 60].filter((x) => hasLine.has(`${l}|${x}`));
-    radiusMin.set(l, Math.max(m, ...lines));
-  }
-  const dials = layoutDials(hosp, radiusMin, kmPerMin, { tall });
-  for (const [l, d] of dials) {
-    d.longest = longest.get(l);
-    d.rings = [30, 60].filter((x) => x <= radiusMin.get(l) + 0.01);
-    d.rimMin = longest.get(l) > (d.rings.at(-1) ?? 0) + 3 ? longest.get(l) : null;
-  }
-
   const F = flows.features.map((f, fid) => {
-    const p = f.properties, coords = f.geometry.coordinates, m = p.m, dial = dials.get(p.hospital);
-    return {
-      fid, coords, m, people: p.people, t0: p.t0, t1: p.t1, hospital: p.hospital, cls: p.cls, code: p.code ?? null,
-      ts: coords.map((c, i) => dialPoint(c, dial, m[i], kmPerMin)), down: -1, ups: [],
-    };
+    const p = f.properties;
+    return { fid, coords: f.geometry.coordinates, m: p.m, people: p.people, t0: p.t0, t1: p.t1, hospital: p.hospital, cls: p.cls, code: p.code ?? null, ts: null, down: -1, ups: [] };
   });
 
   // Connectivity: a road's last point is the first point of the next road towards the hospital.
@@ -177,60 +163,67 @@ export function prepare(raw, { tall = false } = {}) {
     if (cur == null || F[cur].t1 < f.t1) startByCode.set(f.code, f.fid);
   }
 
-  const S = settlements.features.map((s, i) => {
-    const p = s.properties, dial = dials.get(p.hospital), geo = s.geometry.coordinates;
-    return { ...p, sid: i, geo, ts: dial ? dialPoint(geo, dial, p.minutes, kmPerMin) : geo, startFid: startByCode.get(p.code) ?? -1 };
-  });
+  const S = settlements.features.map((s, i) => ({ ...s.properties, sid: i, geo: s.geometry.coordinates, ts: null, startFid: startByCode.get(s.properties.code) ?? -1 }));
 
-  // 30- and 60-minute lines: every vertex goes to its hospital's ring on the time map.
-  const ISO = [];
-  for (const f of isolines.features) {
-    const { hospital, minutes } = f.properties, dial = dials.get(hospital);
-    if (!dial) continue;
-    const parts = f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : [f.geometry.coordinates];
-    for (const coords of parts) ISO.push({ hospital, minutes, coords, ts: coords.map((c) => dialPoint(c, dial, minutes, kmPerMin)) });
-  }
-
-  // Which hospitals' areas touch on the real map: a village whose nearest other-hospital
-  // village is within 6 km links the two.
-  const pts = S.map((s) => ({ h: s.hospital, k: toKm(s.geo) }));
-  const adj = new Set();
-  for (const a of pts) {
-    let best = null, bd = Infinity;
-    for (const b of pts) {
-      if (b.h === a.h) continue;
-      const d = Math.hypot(a.k[0] - b.k[0], a.k[1] - b.k[1]);
-      if (d < bd) { bd = d; best = b; }
-    }
-    if (best && bd < 6) adj.add([a.h, best.h].sort().join('|'));
-  }
-  const links = [...adj].map((k) => k.split('|')).map(([a, b]) => {
-    const A = dials.get(a), B = dials.get(b);
-    const dx = B.centreKm[0] - A.centreKm[0], dy = B.centreKm[1] - A.centreKm[1], d = Math.hypot(dx, dy);
-    const ux = dx / d, uy = dy / d;
-    return { a, b, coords: [fromKm([A.centreKm[0] + ux * A.rKm, A.centreKm[1] + uy * A.rKm]), fromKm([B.centreKm[0] - ux * B.rKm, B.centreKm[1] - uy * B.rKm])] };
-  });
-
-  // bounds of the dial layout (with room for the caption under each dial)
-  let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
-  for (const d of dials.values()) {
-    minx = Math.min(minx, d.centreKm[0] - d.rKm); maxx = Math.max(maxx, d.centreKm[0] + d.rKm);
-    miny = Math.min(miny, d.centreKm[1] - d.rKm); maxy = Math.max(maxy, d.centreKm[1] + d.rKm);
-  }
-  const dialBounds = [fromKm([minx, miny]), fromKm([maxx, maxy])];
+  // inhabited villages and towns per hospital (empty census places are not counted)
+  const inhabited = new Map([...hosp.keys()].map((l) => [l, 0]));
+  for (const s of S) if (s.population > 0 && inhabited.has(s.hospital)) inhabited.set(s.hospital, inhabited.get(s.hospital) + 1);
+  for (const [l, h] of hosp) h.inhabited = inhabited.get(l);
 
   // Thin under thick.
   const order = F.map((f) => f.fid).sort((a, b) => F[a].people - F[b].people || F[b].t0 - F[a].t0);
   const top = F.reduce((m, f) => (f.people > m.people ? f : m), F[0]);
-  const peopleMax = top.people, peopleMaxHospital = top.hospital;
 
   // People sorted by minutes, for "how many within T" (exact, from the villages).
   const pops = S.filter((s) => s.population > 0).sort((a, b) => a.minutes - b.minutes);
   let run = 0;
   const reach = { mins: pops.map((s) => s.minutes), cum: pops.map((s) => (run += s.population)) };
-  const total = run;
 
-  return { F, S, hosp, order, kmPerMin, summary, reach, total, peopleMax, peopleMaxHospital, areas: areaStats(S), dials, ISO, links, dialBounds, circle, fromKm };
+  const D = { F, S, hosp, order, kmPerMin, summary, reach, total: run, peopleMax: top.people, peopleMaxHospital: top.hospital, areas: areaStats(S), raw };
+  layoutTimeMap(D, tall);
+  return D;
+}
+
+// (Re)builds the five-dial layout and every time-map position. Called again when a phone is
+// turned between portrait and landscape.
+export function layoutTimeMap(D, tall) {
+  const { F, S, hosp, kmPerMin, raw } = D;
+  const longest = new Map([...hosp.keys()].map((l) => [l, 0]));
+  for (const f of F) longest.set(f.hospital, Math.max(longest.get(f.hospital), f.t1));
+  const hasLine = new Set(raw.isolines.features.map((f) => `${f.properties.hospital}|${f.properties.minutes}`));
+  const radiusMin = new Map();
+  for (const [l, m] of longest) radiusMin.set(l, Math.max(m, ...[30, 60].filter((x) => hasLine.has(`${l}|${x}`))));
+  const dials = layoutDials(hosp, radiusMin, kmPerMin, { tall });
+  for (const [l, d] of dials) {
+    d.longest = longest.get(l);
+    d.rings = [30, 60].filter((x) => x <= radiusMin.get(l) + 0.01);
+    d.rimMin = d.longest > (d.rings.at(-1) ?? 0) + 3 ? d.longest : null;
+  }
+  for (const f of F) { const dial = dials.get(f.hospital); f.ts = f.coords.map((c, i) => dialPoint(c, dial, f.m[i], kmPerMin)); }
+  for (const s of S) { const dial = dials.get(s.hospital); s.ts = dial ? dialPoint(s.geo, dial, s.minutes, kmPerMin) : s.geo; }
+  // the longest-drive rim is drawn only as a short arc around the farthest village
+  for (const [l, d] of dials) {
+    if (!d.rimMin) continue;
+    const far = S.filter((s) => s.hospital === l && s.population > 0).sort((a, b) => b.minutes - a.minutes)[0];
+    const [x, y] = toKm(far.ts);
+    d.rimAngle = Math.atan2(x - d.centreKm[0], y - d.centreKm[1]);
+  }
+  // 30- and 60-minute lines: every vertex goes to its hospital's ring on the time map
+  D.ISO = [];
+  for (const f of raw.isolines.features) {
+    const { hospital, minutes } = f.properties, dial = dials.get(hospital);
+    if (!dial) continue;
+    const parts = f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : [f.geometry.coordinates];
+    for (const coords of parts) D.ISO.push({ hospital, minutes, coords, ts: coords.map((c) => dialPoint(c, dial, minutes, kmPerMin)) });
+  }
+  // bounds of the layout, with room for each caption below its dial and for village notes beside it
+  let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
+  for (const d of dials.values()) {
+    minx = Math.min(minx, d.centreKm[0] - d.rKm - 20); maxx = Math.max(maxx, d.centreKm[0] + d.rKm + 20);
+    miny = Math.min(miny, d.centreKm[1] - d.rKm - CAPTION_KM * 1.5); maxy = Math.max(maxy, d.centreKm[1] + d.rKm + 2);
+  }
+  D.dials = dials;
+  D.dialBounds = [fromKm([minx, miny]), fromKm([maxx, maxy])];
 }
 
 // People living within T minutes (minutes <= T).
@@ -241,7 +234,7 @@ export function reachedAt(D, T) {
   return lo ? cum[lo - 1] : 0;
 }
 
-// Per area: total people, people per minutes band, and a sorted list for "beyond T".
+// Per regional unit: total people, people per minutes band, and "more than T minutes".
 export const AREA_ORDER = ['Kozani', 'Grevena', 'Kastoria', 'Florina'];
 function areaStats(S) {
   const out = new Map(AREA_ORDER.map((a) => [a, { area: a, people: 0, bands: BANDS.map(() => 0), list: [] }]));

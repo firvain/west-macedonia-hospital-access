@@ -48,7 +48,9 @@ to_wgs = Transformer.from_crs(2100, 4326, always_xy=True)
 MAX_SPAN = 2.0          # minutes of travel time per flow feature (target)
 DENSIFY_DT = 0.25       # minutes; long edges get interpolated vertices before splitting
 FLOW_TOL = 10.0         # m, Douglas-Peucker tolerance for flow chains (EPSG:2100)
-POLY_TOL = 50.0         # m, region / units / lakes
+POLY_TOL = 50.0         # m, region / units; also the lake outlines used to clip isolines
+LAKE_TOL = 5.0          # m, exported lake outlines (50 m drew Lake Kastoria over Kastoria town)
+LAKE_ND = 6             # decimals for exported lake coordinates (about 0.1 m)
 ISO_TOL = 70.0          # m, isolines
 ISO_MINUTES = [30, 60]  # isolines exported per hospital
 ISO_MIN_LEN = 1000.0    # m, shorter isoline pieces are dropped
@@ -165,9 +167,9 @@ def to_grid_geom(g):
     return shapely.transform(g, lambda c: np.column_stack(to_grid.transform(c[:, 0], c[:, 1])))
 
 
-def poly_out(g_grid):
-    """EPSG:2100 polygon -> valid WGS84 polygon on a 1e-5 degree grid."""
-    g = shapely.set_precision(to_wgs_geom(g_grid), 1e-5)
+def poly_out(g_grid, nd=5):
+    """EPSG:2100 polygon -> valid WGS84 polygon on a 10**-nd degree grid."""
+    g = shapely.set_precision(to_wgs_geom(g_grid), 10.0 ** -nd)
     g = shapely.make_valid(g) if not g.is_valid else g
     if g.geom_type == "GeometryCollection":
         g = shapely.union_all([p for p in g.geoms if p.geom_type in ("Polygon", "MultiPolygon")])
@@ -185,9 +187,9 @@ def feat(geom_dict, props):
     return {"type": "Feature", "geometry": geom_dict, "properties": props}
 
 
-def geom_json(g):
+def geom_json(g, nd=5):
     m = mapping(g)
-    return {"type": m["type"], "coordinates": rnd(m["coordinates"])}
+    return {"type": m["type"], "coordinates": rnd(m["coordinates"], nd)}
 
 
 def dp_keep(x, y, tol):
@@ -432,15 +434,15 @@ def build_polygons():
 
     water = json.loads((P / "water.geojson").read_text())["features"]
     bx = shapely.box(*region_osm.bounds).buffer(10000, join_style="mitre")
-    lakes = []
+    lakes = []        # (outline simplified by POLY_TOL, outline simplified by LAKE_TOL, properties)
     for f in water:
         g = to_grid_geom(shapely.make_valid(shape(f["geometry"])))
         if not g.intersects(bx):
             continue
-        g = g.simplify(POLY_TOL, preserve_topology=True)
-        if g.is_empty or g.area < 1:
+        coarse = g.simplify(POLY_TOL, preserve_topology=True)
+        if coarse.is_empty or coarse.area < 1:
             continue
-        lakes.append((g, f["properties"]))
+        lakes.append((coarse, g.simplify(LAKE_TOL, preserve_topology=True), f["properties"]))
     return region_s, units_s, lakes, info
 
 
@@ -530,6 +532,8 @@ def main():
     hospv = np.array([f["properties"]["hospital"] for f in sfe])
 
     # ---- hospitals
+    assert all(h["properties"]["in_region"] for h in M["hosp"]), \
+        "README text assumes every destination hospital is inside the region; update it"
     hfe = []
     for i, h in enumerate(M["hosp"]):
         lab = h["properties"]["label"]
@@ -538,6 +542,7 @@ def main():
         hfe.append(feat({"type": "Point", "coordinates": rnd(h["geometry"]["coordinates"])}, {
             "label": lab, "name": h["properties"]["name"], "in_region": bool(h["properties"]["in_region"]),
             "residents": res, "settlements": int(sel.sum()),
+            "settlements_inhabited": int((sel & (pop > 0)).sum()),
             "mean_minutes": round(float((pop[sel] * mins[sel]).sum() / res), 1) if res else None,
             "node": sres["hcoord"][lab], "snap_m": int(round(float(M["hdist"][i])))}))
     write_fc("hospitals.geojson", hfe)
@@ -550,11 +555,12 @@ def main():
     write_fc("units.geojson", [feat(geom_json(poly_out(g)), {"unit": k, "population": int(pop[unitv == k].sum())})
                                for k, g in units_s.items()])
     lfe = []
-    for g, p in lakes:
-        lfe.append(feat(geom_json(poly_out(g)), {"name": p.get("name"), "name_en": p.get("name:en"),
-                                                 "water": p.get("water")}))
+    for _, g, p in lakes:
+        lfe.append(feat(geom_json(poly_out(g, LAKE_ND), LAKE_ND),
+                        {"name": p.get("name"), "name_en": p.get("name:en"), "water": p.get("water")}))
     write_fc("lakes.geojson", lfe)
-    lakes_union = shapely.union_all([g for g, _ in lakes])
+    # isolines are clipped with the coarser (POLY_TOL) outlines, as before
+    lakes_union = shapely.union_all([g for g, _, _ in lakes])
     iso, iso_info = build_isolines(M, region_s, lakes_union)
     ife = []
     for lab, m, g in iso:
@@ -562,6 +568,8 @@ def main():
         ife.append(feat(geom_json(gw), {"hospital": lab, "minutes": m}))
     write_fc("isolines.geojson", ife)
     pinfo.update(iso_info)
+    fl_grid = to_grid_geom(np.array([shape(f["geometry"]) for f in flows]))
+    pinfo["flows_outside_region_km"] = round(float(shapely.length(shapely.difference(fl_grid, region_s)).sum()) / 1000, 1)
 
     # ---- summary
     total = int(pop.sum())
@@ -621,11 +629,13 @@ Generated by `scripts/07_web_export.py` on {generated}. Do not edit these files 
 re-run the script instead.
 
 All GeoJSON files are `FeatureCollection`s in **WGS84 longitude/latitude** (`[lon, lat]`,
-EPSG:4326), coordinates rounded to 5 decimals (about 1 m), UTF-8, compact JSON (no
-whitespace). Times are **minutes of driving to the nearest general hospital** from the
+EPSG:4326), coordinates rounded to 5 decimals (about 1 m; lakes.geojson uses {lake_nd}
+decimals), UTF-8, compact JSON (no whitespace). Times are **minutes of driving to the
+nearest of the {n_hosp} general hospitals inside Western Macedonia** ({hosp_list}) from the
 model in `scripts/02_travel_time.py` (OpenStreetMap roads, class speeds adjusted for
-curvature and gradient, plus walking at 5 km/h from a settlement to its road). They are
-modelled estimates, not measured journey times.
+curvature and gradient, plus walking at 5 km/h from a settlement to its road). Only these
+{n_hosp} hospitals are destinations; hospitals in neighbouring regions are not modelled.
+Times are modelled estimates, not measured journey times.
 
 | file | size | features | geometry |
 |---|---:|---:|---|
@@ -670,16 +680,14 @@ node its route starts from. Long legs are split into consecutive pieces like any
 stretch. Settlements with zero population have no flow features at all
 ({zero_pop} settlements); {skipped} populated settlement(s) sit exactly on their node and need no leg.
 
-**Time slider.** At slider time `T` (minutes, revealing the tree outward from the
-hospitals):
-- hide a feature while `T < t0`;
-- show it when `T >= t0`; it is fully drawn when `T >= t1`;
-- for a smooth reveal, draw the partial line from the last coordinate back to the point
-  where `m` equals `T`, interpolating linearly between the two vertices whose `m`
-  bracket `T` (vertex `i` is reached when `T >= m[i]`).
-- A settlement is reached when `T >= minutes`; the running count of residents reached is
-  `summary.cumulative[floor(T)]` (or sum `population` over settlements with
-  `minutes <= T`). The slider range is `0 .. summary.slider_max` ({slider_max} min).
+**Times along a feature.** `m[i]` is the modelled minutes still to drive from vertex `i`
+to the hospital; `t1 = m[0]` at the first (upstream) coordinate and `t0 = m[last]` at the
+last (downstream) coordinate, so `m` falls along the coordinate order. The time at any
+point between two vertices can be interpolated linearly from their `m` values. The
+largest `t1` is `summary.slider_max` ({slider_max} min). Residents within `T` minutes:
+`summary.cumulative[floor(T)]` (or sum `population` over settlements with `minutes <= T`).
+The page animates journeys from the village end, i.e. in coordinate order, from `t1`
+down to `t0`.
 
 **Time-space view.** `m` gives the remaining minutes at every vertex; the hospital end
 of each route is the hospital's `node` coordinate in hospitals.geojson (use that, not the
@@ -712,16 +720,17 @@ are institutions or sites rather than villages (e.g. `Ζ.Ε.Π.` near Kozani, 65
 
 ## hospitals.geojson
 
-{n_hosp} general hospitals (`Point`, the hospital building), {n_in} in the region and the rest in
-neighbouring regions (they matter for border settlements).
+The {n_hosp} general hospitals of Western Macedonia (`Point`, the hospital building), the
+only destinations in the model.
 
 | property | type | units | meaning |
 |---|---|---|---|
 | `label` | string | | short English label; the join key used by `hospital` elsewhere |
 | `name` | string | | Greek name from OpenStreetMap |
-| `in_region` | bool | | inside Western Macedonia |
+| `in_region` | bool | | inside Western Macedonia (always `true` in this build) |
 | `residents` | int | residents | residents of the region whose nearest hospital this is |
-| `settlements` | int | | number of settlements (including zero-population ones) assigned to it |
+| `settlements` | int | | number of settlements assigned to it, **including** zero-population ones (kept for compatibility) |
+| `settlements_inhabited` | int | | number of settlements with `population > 0` assigned to it |
 | `mean_minutes` | number or null | minutes | population-weighted mean `minutes` of those settlements; null if no residents |
 | `node` | [lon, lat] | | the road node the hospital was snapped to; flows end here |
 | `snap_m` | int | metres | distance from the building point to `node` |
@@ -745,10 +754,13 @@ borders are identical and do not gap.
 
 ## lakes.geojson
 
-Lakes and reservoirs from OpenStreetMap intersecting the region's bounding box plus
-10 km (`Polygon`/`MultiPolygon`). Properties: `name` (Greek, may be null), `name_en`
-(may be null), `water` (`lake`, `reservoir`, ... may be null). Several lakes are shared
-with North Macedonia and Albania (Prespa); only the OSM polygon as mapped is included.
+Lakes, reservoirs and wide river polygons from OpenStreetMap intersecting the region's
+bounding box plus 10 km (`Polygon`/`MultiPolygon`), {n_lakes} features. Outlines are
+simplified by only ~{lake_tol:.0f} m and written with {lake_nd} decimals, so that shorelines
+are accurate at street zoom (e.g. Kastoria town on its isthmus). Properties: `name`
+(Greek, may be null), `name_en` (may be null), `water` (`lake`, `reservoir`, `river`, ...
+may be null). Lake Prespa is shared with North Macedonia and Albania; only the OSM
+polygon as mapped is included.
 
 ## isolines.geojson
 
@@ -758,7 +770,7 @@ nearest hospital it is, assigned with the same road-node lookup and Dijkstra `so
 `02_travel_time.py`. The surface is smoothed for display (3x3 median, Gaussian sigma
 100 m, resampled to 25 m); islands and holes under 25 ha are merged away, corners are
 rounded (40 m), lines simplified (~{iso_tol:.0f} m), clipped to region.geojson with lakes
-removed, and pieces shorter than {iso_min_km:.0f} km dropped. Lines stop where the area
+removed (lake outlines simplified ~{poly_tol:.0f} m for this clip), and pieces shorter than {iso_min_km:.0f} km dropped. Lines stop where the area
 served by one hospital meets another's, so each feature shows only that hospital's own
 line. Approximate; settlement `minutes` are the authoritative values. One
 `MultiLineString` per hospital and time; a hospital with no 60-minute line has no
@@ -805,13 +817,12 @@ ring.
   final -n (`Amyntaion`), unlike everyday usage (`Amyntaio`).
 - Draw order suggestion: lakes, units/region outline, isolines, flows (thin under
   thick: sort by `people` ascending at render time), settlements, hospitals.
-- Some routes leave the region ({outside}); flows extend
-  beyond region.geojson, so do not clip them to it. Hospitals with `residents == 0`
-  ({unused}) serve nobody in the region; consider drawing them muted or hiding them.
-- `t0` of the first feature on each route is `0.0` at the hospital node; the 1 dp rounding
-  means a few features have `t1 - t0` of up to {max_span} although the target is 2.0.
+- Some shortest routes run briefly outside the region's outline ({outside_km} km of
+  flow lines in this build), so do not clip flows to region.geojson.
+- `t0` of the last feature on each route is `0.0` at the hospital node; the 1 dp rounding
+  means a few features have `t1 - t0` of up to {max_span} although the target is {max_span_target:.1f}.
 - `t0`/`t1`/`m` are rounded to 0.1 min; consecutive features share the rounded value at
-  the junction, so the reveal is continuous.
+  the junction, so time is continuous along a route.
 """
 
 
@@ -831,12 +842,11 @@ def write_readme(stats, checks, summary):
         max_span_target=MAX_SPAN, max_span=checks["max_span"], slider_max=summary["slider_max"],
         zero_pop=sum(f["properties"]["population"] == 0 for f in sett),
         skipped=checks["access_skipped_zero_length"], max_people=checks["max_people_on_feature"],
-        n_sett=len(sett), n_hosp=len(hosp), n_in=sum(f["properties"]["in_region"] for f in hosp),
+        n_sett=len(sett), n_hosp=len(hosp), hosp_list=", ".join(f["properties"]["label"] for f in hosp),
         symdiff=checks["region_vs_osm_symdiff_km2"], region_km2=checks["region_km2"], iso_tol=ISO_TOL,
-        iso_min_km=ISO_MIN_LEN / 1000,
-        outside=", ".join(f"{f['properties']['label']} {f['properties']['residents']:,}" for f in hosp
-                          if not f["properties"]["in_region"] and f["properties"]["residents"] > 0) + " residents",
-        unused=", ".join(f["properties"]["label"] for f in hosp if f["properties"]["residents"] == 0))
+        iso_min_km=ISO_MIN_LEN / 1000, poly_tol=POLY_TOL, lake_tol=LAKE_TOL, lake_nd=LAKE_ND,
+        n_lakes=stats["lakes.geojson"][1], outside_km=checks["flows_outside_region_km"])
+    assert "()" not in text and "( " not in text, "empty blank in README"
     (OUT / "README.md").write_text(text, encoding="utf-8")
 
 

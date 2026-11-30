@@ -1,6 +1,6 @@
-// Page furniture: tooltip, slider sparkline, keys, the by-area block, tables, CSV, dialogs.
+// Page furniture: tooltip, slider curve, keys, the by-regional-unit block, tables, CSV, dialogs.
 import { BANDS, fmt, pct, mins, widthAt, roundNice } from './scales.js';
-import { AREA_ORDER } from './data.js';
+import { AREA_ORDER, reachedAt } from './data.js';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
 export function el(tag, cls, text) {
@@ -14,6 +14,12 @@ function sv(tag, attrs = {}, text) {
   for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
   if (text != null) n.textContent = text;
   return n;
+}
+// Greek text is marked as Greek so screen readers pronounce it properly.
+export function greekSpan(text, cls = 'gr') {
+  const s = el('span', cls, text);
+  s.lang = 'el';
+  return s;
 }
 
 // ---------- tooltip ----------
@@ -32,21 +38,20 @@ export function showTip(nodes, x, y) {
   tip.style.top = `${top}px`;
 }
 export function hideTip() { tip.hidden = true; }
+export const tipShown = () => !tip.hidden;
 export function nameNode(latin, greek, cls = 't-title') {
   const d = el('div', cls, latin);
-  if (greek && greek !== latin) { d.append(' '); d.append(el('span', 'gr', greek)); }
+  if (greek && greek !== latin) d.append(' ', greekSpan(greek));
   return d;
 }
 
-// ---------- slider: cumulative sparkline as the track ----------
+// ---------- slider: the share of people who have arrived, drawn as the track ----------
 export function makeSpark(container, D, max) {
   const W = 1000, H = 100;
-  const total = D.total;
   const x = (m) => (Math.min(m, max) / max) * W;
-  const y = (n) => H - (n / total) * H;
-  // share of people reached at each minute, sampled every 0.5 min
+  const y = (n) => H - (n / D.total) * H;
   const pts = [];
-  for (let m = 0; m <= max + 1e-9; m += 0.5) pts.push([x(m), y(reachAt(D, m))]);
+  for (let m = 0; m <= max + 1e-9; m += 0.5) pts.push([x(m), y(reachedAt(D, m))]);
   const line = pts.map(([a, b], i) => `${i ? 'L' : 'M'}${a.toFixed(1)},${b.toFixed(1)}`).join('');
   const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none' });
   svg.append(sv('path', { class: 'area', d: `${line}L${W},${H}L0,${H}Z` }));
@@ -65,26 +70,20 @@ export function makeSpark(container, D, max) {
     set(T) {
       clipRect.setAttribute('width', x(T));
       knob.style.left = `${(Math.min(T, max) / max) * 100}%`;
-      knob.style.top = `${4 + (y(reachAt(D, T)) / H) * 26 - 5}px`;
+      knob.style.top = `${4 + (y(reachedAt(D, T)) / H) * 26 - 5}px`;
     },
   };
-}
-function reachAt(D, T) {
-  const { mins: m, cum } = D.reach;
-  let lo = 0, hi = m.length;
-  while (lo < hi) { const mid = (lo + hi) >> 1; if (m[mid] <= T + 1e-9) lo = mid + 1; else hi = mid; }
-  return lo ? cum[lo - 1] : 0;
 }
 
 // ---------- keys ----------
 export function renderSwatches(...containers) {
-  for (const c of containers) {
-    c.replaceChildren(...BANDS.map((b) => { const i = el('i'); i.style.background = b.color; return i; }));
-  }
+  for (const c of containers) c.replaceChildren(...BANDS.map((b) => { const i = el('i'); i.style.background = b.color; return i; }));
 }
 
-export function renderWidthLegend(container, zoom, peopleMax, hospital) {
-  const top = roundNice(peopleMax);
+let legendZoom = null;
+export function renderWidthLegend(container, zoom, peopleMax, hospital, force = false) {
+  if (!force && legendZoom != null && Math.abs(zoom - legendZoom) < 0.1) return;
+  legendZoom = zoom;
   const samples = [100, 1000, 10000, peopleMax];
   const W = Math.max(220, Math.round(container.clientWidth || 250)), x0 = 2, x1 = 70;
   let yy = 0;
@@ -96,28 +95,33 @@ export function renderWidthLegend(container, zoom, peopleMax, hospital) {
     return row;
   });
   const svg = sv('svg', { viewBox: `0 0 ${W} ${yy}`, role: 'img',
-    'aria-label': `Road width shows how many people depend on the road to reach a hospital: from a thin line for 100 people to ${fmt(peopleMax)} people on the main road into ${hospital} (everyone whose nearest hospital is ${hospital}).` });
+    'aria-label': `Road width shows how many people depend on the road to reach a hospital: from a thin line for 100 people to ${fmt(peopleMax)} people on the main road into ${hospital}.` });
   for (const r of rows) {
     svg.append(sv('line', { x1: x0 + r.w / 2, x2: x1 - r.w / 2, y1: r.cy, y2: r.cy, stroke: '#5f554c', 'stroke-width': r.w.toFixed(2), 'stroke-linecap': 'round' }));
-    const label = r.p === peopleMax ? `${fmt(top)} (main road into ${hospital})` : `${fmt(r.p)} people`;
+    const label = r.p === peopleMax ? `${fmt(roundNice(peopleMax))} (main road into ${hospital})` : `${fmt(r.p)} people`;
     svg.append(sv('text', { x: x1 + 12, y: r.cy + 4 }, label));
   }
   container.replaceChildren(svg);
 }
 
 // ---------- by regional unit ----------
-// One question, four answers: how many people are more than T minutes from a hospital in each
-// regional unit. T follows the time slider (30 when the full network is shown). One plain bar per
-// row; its length is the share of that unit's own people (a full bar = everyone), a fixed scale.
+// How many people are more than T minutes from a hospital, for the whole region and for each
+// regional unit. T is the slider time in whole minutes (30 while the full network is shown).
+// Each bar is the share of that row's own people: a full bar is everyone.
 export function makeAreas(containers, D) {
-  const areas = AREA_ORDER.map((a) => D.areas.find((x) => x.area === a));
+  const regionList = D.areas.flatMap((a) => a.list);
+  const rowsData = [
+    { area: 'Whole region', people: D.total, beyond: (T) => regionList.reduce((n, [m, p]) => (m > T ? n + p : n), 0), total: true },
+    ...AREA_ORDER.map((a) => D.areas.find((x) => x.area === a)),
+  ];
   const instances = containers.map((root) => {
     const body = root.querySelector('.areas-body');
     const title = root.querySelector('h2, h3');
-    const tEl = el('span', 'a-t', '30');
-    title.replaceChildren('People more than ', tEl, ' minutes from a hospital');
-    const rows = areas.map((a) => {
-      const row = el('div', 'area-row');
+    const tTxt = el('span', 'a-title');
+    const tag = el('span', 'a-tag');
+    title.replaceChildren(tTxt, ' ', tag);
+    const rows = rowsData.map((a) => {
+      const row = el('div', a.total ? 'area-row total' : 'area-row');
       const name = el('div', 'a-name', a.area);
       const bar = el('div', 'a-bar'); const fill = el('i'); bar.append(fill);
       const nEl = el('span', 'a-n'), pEl = el('span', 'a-p');
@@ -125,27 +129,28 @@ export function makeAreas(containers, D) {
       row.append(name, bar, val);
       return { a, row, fill, nEl, pEl };
     });
-    const sub = el('p', 'a-sub', 'By regional unit (the former prefectures). Each bar is the share of that unit\u2019s people; a full bar is everyone. Move the time slider to change the minutes.');
+    const sub = el('p', 'a-sub', 'The four rows below the region are its regional units (the former prefectures). Each bar is the share of that row’s own people; a full bar is everyone. Move the time slider to change the minutes.');
     body.replaceChildren(...rows.map((r) => r.row), sub);
-    return { rows, tEl };
+    return { rows, tTxt, tag };
   });
 
-  let lastKey = '';
+  let lastKey = null;
   return {
-    // Tref: the minute limit shown (the slider time, or 30 when the full network is shown)
-    set(Tref) {
-      const k = Math.floor(Tref);
-      if (k === lastKey) return;
-      lastKey = k;
-      const vals = areas.map((a) => a.beyond(k));
+    // k: whole minutes; atEnd: the slider is at its end, so the block shows 30 minutes
+    set(k, atEnd) {
+      const key = `${k}|${atEnd}`;
+      if (key === lastKey) return;
+      lastKey = key;
+      const vals = rowsData.map((a) => a.beyond(k));
       for (const inst of instances) {
-        inst.tEl.textContent = String(k);
+        inst.tTxt.textContent = `People more than ${k} ${k === 1 ? 'minute' : 'minutes'} from a hospital`;
+        inst.tag.textContent = atEnd ? 'Showing: 30 minutes' : '';
+        inst.tag.hidden = !atEnd;
         inst.rows.forEach((r, i) => {
-          // fixed scale: the bar is this unit's share of its own people, so it only ever shrinks as people arrive
-          r.fill.style.width = `${((vals[i] / r.a.people) * 100).toFixed(1)}%`;
+          const share = vals[i] / r.a.people;
+          r.fill.style.width = `${(share * 100).toFixed(1)}%`;
           r.nEl.textContent = fmt(vals[i]);
           // a few hundred people out of tens of thousands must not read as "0%"
-          const share = vals[i] / r.a.people;
           r.pEl.textContent = vals[i] > 0 && share < 0.005 ? 'under 1%' : pct(share);
         });
       }
@@ -154,12 +159,25 @@ export function makeAreas(containers, D) {
 }
 
 // ---------- dialogs ----------
+// Focus goes back to whatever opened a dialog. If that was a button inside another dialog that
+// has since closed (About opened from the phone's More sheet), it goes to that dialog's opener.
+const openerOf = new WeakMap();
+function focusBack(elm) {
+  let e = elm;
+  for (let i = 0; i < 3 && e; i++) {
+    const host = e.closest?.('dialog');
+    if (!host || host.open) break;
+    e = openerOf.get(host);
+  }
+  if (e && document.contains(e) && e.getClientRects().length) e.focus();
+}
 export function wireDialog(dialog, openers, onOpen) {
-  let last = null;
   for (const o of openers) {
     o.addEventListener('click', (ev) => {
       ev.preventDefault();
-      last = document.activeElement;
+      const from = document.activeElement;
+      const fromDialog = from?.closest?.('dialog');
+      openerOf.set(dialog, fromDialog && fromDialog !== dialog ? (openerOf.get(fromDialog) || from) : from);
       document.querySelectorAll('dialog[open]').forEach((d) => { if (d !== dialog) d.close(); });
       onOpen?.();
       dialog.showModal();
@@ -167,7 +185,7 @@ export function wireDialog(dialog, openers, onOpen) {
   }
   dialog.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => dialog.close()));
   dialog.addEventListener('click', (ev) => { if (ev.target === dialog) dialog.close(); });
-  dialog.addEventListener('close', () => { if (last && document.contains(last)) last.focus?.(); });
+  dialog.addEventListener('close', () => focusBack(openerOf.get(dialog)));
 }
 
 const SOURCE_LABELS = [
@@ -180,9 +198,12 @@ export function renderSources(ul, sources) {
     const li = el('li');
     const what = SOURCE_LABELS.find(([re]) => re.test(s.name))?.[1];
     if (what) li.append(`${what}: `);
-    const a = el('a', null, s.name);
-    a.href = s.url; a.rel = 'noopener';
-    li.append(a, '. ', el('span', 'lic', s.licence));
+    if (/^https:\/\//.test(s.url)) {
+      const a = el('a', null, s.name);
+      a.href = s.url; a.rel = 'noopener';
+      li.append(a);
+    } else li.append(s.name);
+    li.append('. ', el('span', 'lic', s.licence));
     return li;
   }));
 }
@@ -207,14 +228,11 @@ function buildTable(table, cols, rows, { sortable = false, initial = null } = {}
   table.replaceChildren(thead, tbody);
   const draw = () => {
     let data = rows;
-    if (sortKey) {
-      const v = cols.find((k) => k.key === sortKey).sort ?? ((r) => r[sortKey]);
-      data = [...rows].sort((a, b) => { const A = v(a), B = v(b); return (typeof A === 'string' ? A.localeCompare(B, 'el') : A - B) * sortDir; });
-    }
+    if (sortKey) data = [...rows].sort((a, b) => { const A = a[sortKey], B = b[sortKey]; return (typeof A === 'string' ? A.localeCompare(B, 'el') : A - B) * sortDir; });
     if (sortable) ths.forEach((th, i) => th.setAttribute('aria-sort', cols[i].key === sortKey ? (sortDir > 0 ? 'ascending' : 'descending') : 'none'));
     const frag = document.createDocumentFragment();
     for (const r of data) {
-      const row = el('tr');
+      const row = el('tr', r.total ? 'total' : null);
       for (const c of cols) {
         const td = el('td', c.num ? 'num' : null);
         const out = c.render ? c.render(r) : r[c.key];
@@ -228,21 +246,25 @@ function buildTable(table, cols, rows, { sortable = false, initial = null } = {}
   draw();
 }
 
+function unitRows(D) {
+  const rows = D.areas.map((a) => ({ area: a.area, people: a.people, within15: a.bands[0], b: a.bands.slice(1), over30: a.beyond(30) }));
+  const all = { area: 'Western Macedonia (whole region)', people: D.total, within15: 0, b: [0, 0, 0, 0], over30: 0, total: true };
+  rows.forEach((r) => { all.within15 += r.within15; r.b.forEach((v, i) => { all.b[i] += v; }); all.over30 += r.over30; });
+  rows.push(all);
+  for (const r of rows) r.share30 = r.over30 / r.people;
+  return rows;
+}
+
 export function renderTables(D) {
   const hospRows = [...D.hosp.values()].sort((a, b) => b.residents - a.residents);
   buildTable(document.getElementById('t-hosp'), [
     { key: 'label', label: 'Hospital' },
-    { key: 'name', label: 'Name (Greek)' },
+    { key: 'name', label: 'Name (Greek)', render: (r) => greekSpan(r.name, null) },
     { key: 'residents', label: 'People for whom it is nearest', num: true, render: (r) => fmt(r.residents) },
-    { key: 'settlements', label: 'Villages and towns', num: true },
+    { key: 'inhabited', label: 'Inhabited villages and towns', num: true },
     { key: 'mean_minutes', label: 'Average drive (min)', num: true, render: (r) => (r.mean_minutes == null ? '–' : mins(r.mean_minutes)) },
   ], hospRows);
 
-  const unitRows = D.areas.map((a) => areaRow(a, D));
-  const all = { area: 'Western Macedonia', people: D.total, within15: 0, b: [0, 0, 0, 0], over30: 0 };
-  unitRows.forEach((r) => { all.within15 += r.within15; r.b.forEach((v, i) => { all.b[i] += v; }); all.over30 += r.over30; });
-  all.share30 = all.over30 / all.people;
-  unitRows.push(all);
   buildTable(document.getElementById('t-units'), [
     { key: 'area', label: 'Regional unit' },
     { key: 'people', label: 'People', num: true, render: (r) => fmt(r.people) },
@@ -252,52 +274,60 @@ export function renderTables(D) {
     { key: 'b2', label: '45–60 min', num: true, render: (r) => fmt(r.b[2]) },
     { key: 'b3', label: 'Over 60 min', num: true, render: (r) => fmt(r.b[3]) },
     { key: 'over30', label: 'More than 30 min away', num: true, render: (r) => `${fmt(r.over30)} (${pct(r.share30)})` },
-  ], unitRows);
+  ], unitRows(D));
 
-  const greek = (r) => { const s = el('span'); s.append(r.name_latin, ' '); s.append(el('span', 'gr', r.name)); return s; };
+  // village first, then the two things people look for: minutes and hospital
+  const name = (r) => { const s = el('span'); s.append(r.name_latin, ' ', greekSpan(r.name)); return s; };
   buildTable(document.getElementById('t-sett'), [
-    { key: 'name_latin', label: 'Village or town', render: greek },
-    { key: 'municipality_latin', label: 'Municipality' },
-    { key: 'unit', label: 'Regional unit' },
-    { key: 'population', label: 'People', num: true, render: (r) => fmt(r.population) },
+    { key: 'name_latin', label: 'Village or town', render: name },
     { key: 'minutes', label: 'Drive (min)', num: true, render: (r) => mins(r.minutes) },
     { key: 'hospital', label: 'Nearest hospital' },
+    { key: 'population', label: 'People', num: true, render: (r) => fmt(r.population) },
+    { key: 'municipality_latin', label: 'Municipality' },
+    { key: 'unit', label: 'Regional unit' },
   ], D.S, { sortable: true, initial: { key: 'minutes', dir: -1 } });
   const empty = D.S.filter((s) => !s.population).length;
   document.getElementById('t-sett-note').textContent = `All ${D.S.length} villages and towns (${empty} have no permanent residents). Click a heading to sort.`;
 }
 
-function areaRow(a) {
-  const over30 = a.beyond(30);
-  return { area: a.area, people: a.people, within15: a.bands[0], b: a.bands.slice(1), over30, share30: over30 / a.people };
-}
-
 // ---------- CSV (generated here, so nothing is fetched) ----------
-function csvCell(v) {
-  const s = v == null ? '' : String(v);
-  return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+// Two flavours: standard (comma-separated, decimal point) and one for Excel with Greek regional
+// settings (semicolon-separated, decimal comma). Both are UTF-8 with a byte-order mark so Excel
+// shows Greek letters correctly.
+function csvText(rows, greekExcel) {
+  const sep = greekExcel ? ';' : ',';
+  const cell = (v) => {
+    let s = v == null ? '' : String(v);
+    if (greekExcel && typeof v === 'number' && !Number.isInteger(v)) s = s.replace('.', ',');
+    return s.includes(sep) || /["\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return '\uFEFF' + rows.map((r) => r.map(cell).join(sep)).join('\r\n') + '\r\n';
 }
-function download(name, rows) {
-  const text = '﻿' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+function download(name, rows, greekExcel) {
+  const url = URL.createObjectURL(new Blob([csvText(rows, greekExcel)], { type: 'text/csv;charset=utf-8' }));
   const a = el('a');
-  a.href = url; a.download = name;
+  a.href = url; a.download = greekExcel ? name.replace('.csv', '-excel-greek.csv') : name;
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-export function wireCsv(D) {
-  document.getElementById('csv-villages').addEventListener('click', () => {
-    const rows = [['code', 'name_greek', 'name_latin', 'municipality_greek', 'municipality_latin', 'regional_unit', 'people_2021', 'drive_minutes', 'nearest_hospital']];
-    for (const s of [...D.S].sort((a, b) => b.minutes - a.minutes)) {
-      rows.push([s.code, s.name, s.name_latin, s.municipality, s.municipality_latin, s.unit, s.population, s.minutes.toFixed(1), s.hospital]);
-    }
-    download('villages-drive-to-hospital.csv', rows);
-  });
-  document.getElementById('csv-areas').addEventListener('click', () => {
-    const rows = [['regional_unit', 'people_2021', 'up_to_15_min', '15_30_min', '30_45_min', '45_60_min', 'over_60_min', 'more_than_25_min', 'more_than_30_min', 'more_than_35_min', 'share_more_than_30_min']];
-    for (const a of D.areas) {
-      rows.push([a.area, a.people, ...a.bands, a.beyond(25), a.beyond(30), a.beyond(35), (a.beyond(30) / a.people).toFixed(3)]);
-    }
-    download('areas-drive-to-hospital.csv', rows);
-  });
+export function villageRows(D) {
+  const rows = [['code', 'name_greek', 'name_latin', 'municipality_greek', 'municipality_latin', 'regional_unit', 'people_2021', 'drive_minutes', 'nearest_hospital']];
+  for (const s of [...D.S].sort((a, b) => b.minutes - a.minutes)) {
+    rows.push([s.code, s.name, s.name_latin, s.municipality, s.municipality_latin, s.unit, s.population, Math.round(s.minutes * 10) / 10, s.hospital]);
+  }
+  return rows;
+}
+export function areaCsvRows(D) {
+  const rows = [['regional_unit', 'people_2021', 'up_to_15_min', '15_to_30_min', '30_to_45_min', '45_to_60_min', 'over_60_min', 'more_than_30_min', 'percent_more_than_30_min']];
+  for (const r of unitRows(D)) {
+    rows.push([r.total ? 'Western Macedonia (whole region)' : r.area, r.people, r.within15, ...r.b, r.over30, Math.round(r.share30 * 1000) / 10]);
+  }
+  return rows;
+}
+export function wireCsv(getD) {
+  const on = (id, fn) => document.getElementById(id).addEventListener('click', () => { const D = getD(); if (D) fn(D); });
+  on('csv-villages', (D) => download('villages-drive-to-hospital.csv', villageRows(D), false));
+  on('csv-villages-gr', (D) => download('villages-drive-to-hospital.csv', villageRows(D), true));
+  on('csv-areas', (D) => download('regional-units-drive-to-hospital.csv', areaCsvRows(D), false));
+  on('csv-areas-gr', (D) => download('regional-units-drive-to-hospital.csv', areaCsvRows(D), true));
 }
