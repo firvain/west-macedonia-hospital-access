@@ -347,3 +347,15 @@ body.space-time .story.keep-note .n2 { display: block; font-family: var(--serif)
 .area-row .a-far .a-t { display: inline-block; min-width: 2ch; text-align: right; }
 .area-row .a-far .a-n { display: inline-block; min-width: 7ch; text-align: right; }
 .area-row .a-far .a-p { display: inline-block; min-width: 4ch; text-align: right; }
+
+/* by regional unit: one plain bar per row */
+.areas h2, .areas.in-sheet h3 { font-size: 15px; line-height: 1.3; margin: 0 0 8px; }
+.areas h2 .a-t, .areas.in-sheet h3 .a-t { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+.area-row { display: grid; grid-template-columns: 70px 1fr 132px; column-gap: 8px; align-items: center; margin-top: 7px; }
+.area-row .a-name { grid-row: auto; align-self: center; font-family: var(--serif); font-size: 14px; font-weight: 600; }
+.area-row .a-bar { height: 10px; background: rgba(43, 36, 32, .07); border-radius: 2px; overflow: hidden; }
+.area-row .a-bar i { display: block; height: 100%; width: 0; background: var(--ink-2); border-radius: 2px; transition: width .15s linear; }
+.area-row .a-val { font-size: 12px; color: var(--ink); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.area-row .a-val .a-n { font-weight: 600; }
+.areas .a-sub { margin: 9px 0 0; font-size: 11.5px; color: var(--ink-3); line-height: 1.35; }
+@media (prefers-reduced-motion: reduce) { .area-row .a-bar i { transition: none; } }

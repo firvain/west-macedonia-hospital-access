@@ -105,77 +105,47 @@ export function renderWidthLegend(container, zoom, peopleMax, hospital) {
   container.replaceChildren(svg);
 }
 
-// ---------- by area ----------
-// Bars: people more than 15 minutes away, on one scale for all four areas, split into the
-// minutes bands. The people within 15 minutes are given as a number at the left, because
-// Kozani's near band would otherwise dwarf everything else.
+// ---------- by regional unit ----------
+// One question, four answers: how many people are more than T minutes from a hospital in each
+// regional unit. T follows the time slider (30 when the full network is shown). One plain bar per
+// row; its length is the number of people, on a scale set by the largest of the four.
 export function makeAreas(containers, D) {
   const areas = AREA_ORDER.map((a) => D.areas.find((x) => x.area === a));
-  const far = (a) => a.people - a.bands[0];
-  const scaleMax = Math.max(...areas.map(far));
   const instances = containers.map((root) => {
     const body = root.querySelector('.areas-body');
-    const sub = el('p', 'a-sub', 'Western Macedonia has four regional units, the former prefectures (νομοί): Kozani, Grevena, Kastoria and Florina. Bars show people more than 15 minutes from a hospital, coloured by minutes, on one scale. The tick and the line under each bar follow the time slider; the faded part is already within reach.');
-    const head = el('div', 'area-head');
-    head.setAttribute('aria-hidden', 'true');
-    head.append(el('span'), el('span', 'num', 'up to 15 min'), el('span', null, 'more than 15 min →'));
+    const title = root.querySelector('h2, h3');
+    const tEl = el('span', 'a-t', '30');
+    title.replaceChildren('People more than ', tEl, ' minutes from a hospital');
     const rows = areas.map((a) => {
-      const row = el('div', a.area === 'Grevena' ? 'area-row hl' : 'area-row');
+      const row = el('div', 'area-row');
       const name = el('div', 'a-name', a.area);
-      name.append(el('small', null, `${fmt(a.people)} people`));
-      const near = el('div', 'a-near', fmt(a.bands[0]));
-      const svg = sv('svg', { viewBox: '0 0 200 12', preserveAspectRatio: 'none', role: 'img',
-        'aria-label': `${a.area}: ${fmt(a.people)} people. ${fmt(a.bands[0])} within 15 minutes; ${BANDS.slice(1).map((b, i) => `${fmt(a.bands[i + 1])} ${b.label} minutes`).join(', ')}.` });
-      let x = 0;
-      const segs = [];
-      a.bands.slice(1).forEach((n, i) => {
-        const w = (n / scaleMax) * 200;
-        if (w > 0) {
-          const r = sv('rect', { x: x.toFixed(2), y: 0, width: Math.max(0.4, w - 0.8).toFixed(2), height: 12, fill: BANDS[i + 1].color });
-          svg.append(r);
-          segs.push({ r, x0: x, x1: x + w });
-        }
-        x += w;
-      });
-      const shade = sv('rect', { x: 0, y: 0, width: 0, height: 12, fill: '#fbf8f2', opacity: 0.62 });
-      const mark = sv('line', { x1: 0, x2: 0, y1: -3, y2: 15, stroke: '#2b2420', 'stroke-width': 1.5, 'vector-effect': 'non-scaling-stroke' });
-      svg.append(shade, mark);
-      // follows the slider: "More than T min: N people, x%"
-      const farTxt = el('div', 'a-far');
-      const tEl = el('span', 'a-t', '30'), nEl = el('span', 'a-n'), pEl = el('span', 'a-p');
-      const b = el('b');
-      b.append(nEl, ' people, ', pEl);
-      farTxt.append('More than ', tEl, ' min: ', b);
-      row.append(name, near, svg, farTxt);
-      return { a, row, shade, mark, width: x, tEl, nEl, pEl };
+      const bar = el('div', 'a-bar'); const fill = el('i'); bar.append(fill);
+      const nEl = el('span', 'a-n'), pEl = el('span', 'a-p');
+      const val = el('div', 'a-val'); val.append(nEl, ' people · ', pEl);
+      row.append(name, bar, val);
+      return { a, row, fill, nEl, pEl };
     });
-    const legend = el('div', 'a-legend');
-    legend.setAttribute('aria-hidden', 'true');
-    BANDS.slice(1).forEach((b) => { const s = el('span'); const i = el('i'); i.style.background = b.color; s.append(i, `${b.label}`); legend.append(s); });
-    legend.append(el('span', null, 'min'));
-    body.replaceChildren(sub, head, ...rows.map((r) => r.row), legend);
-    return { rows };
+    const sub = el('p', 'a-sub', 'By regional unit (the former prefectures). The share is of the people living in that unit. Move the time slider to change the minutes.');
+    body.replaceChildren(...rows.map((r) => r.row), sub);
+    return { rows, tEl };
   });
 
   let lastKey = '';
   return {
-    // Tref: the minute mark shown on the bars (the slider time, or 30 when the full network is shown)
+    // Tref: the minute limit shown (the slider time, or 30 when the full network is shown)
     set(Tref) {
       const k = Math.floor(Tref);
       if (k === lastKey) return;
       lastKey = k;
+      const vals = areas.map((a) => a.beyond(k));
+      const top = Math.max(1, ...vals);
       for (const inst of instances) {
-        for (const r of inst.rows) {
-          // people between 15 minutes and Tref sit left of the mark
-          const reached = Math.max(0, (r.a.people - r.a.bands[0]) - r.a.beyond(Math.max(15, k)));
-          const xm = (reached / scaleMax) * 200;
-          r.shade.setAttribute('width', xm.toFixed(2));
-          r.mark.setAttribute('x1', xm.toFixed(2)); r.mark.setAttribute('x2', xm.toFixed(2));
-          const n = r.a.beyond(k);
-          r.tEl.textContent = String(k);
-          r.nEl.textContent = fmt(n);
-          r.pEl.textContent = pct(n / r.a.people);
-        }
+        inst.tEl.textContent = String(k);
+        inst.rows.forEach((r, i) => {
+          r.fill.style.width = `${((vals[i] / top) * 100).toFixed(1)}%`;
+          r.nEl.textContent = fmt(vals[i]);
+          r.pEl.textContent = pct(vals[i] / r.a.people);
+        });
       }
     },
   };
