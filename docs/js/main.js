@@ -30,11 +30,8 @@ const TOWNS = [
   ['Σέρβια', 'Servia'], ['Νεάπολις', 'Neapoli'], ['Τσοτύλιον', 'Tsotyli'], ['Αιανή', 'Aiani'],
 ];
 const STORIES = [
-  { gr: 'Γράμος', en: 'Gramos', phone: true, note: (s) => `furthest village: ${mins(s.minutes)} min, ${fmt(s.population)} people` },
-  { gr: 'Σαμαρίνα', en: 'Samarina' },
-  { gr: 'Δεσκάτη', en: 'Deskati', left: true, note: (s) => `largest far-off town: ${fmt(s.population)} people, ${mins(s.minutes)} min` },
-  { gr: 'Πεντάλοφος', en: 'Pentalofos' },
-  { gr: 'Ψαράδες', en: 'Psarades' },
+  { gr: 'Γράμος', en: 'Gramos', phone: true, below: true, note: (s) => `furthest village, ${mins(s.minutes)} min` },
+  { gr: 'Δεσκάτη', en: 'Deskati', note: (s) => `largest town far from a hospital: ${fmt(s.population)} people, ${mins(s.minutes)} min` },
 ];
 const CALLOUT_AT = [20.97, 39.94];
 const CALLOUT_FROM = [21.2, 40.02];
@@ -503,8 +500,11 @@ function addMarkers() {
     b.addEventListener('mouseenter', () => { const r = dot.getBoundingClientRect(); showTip(tipForSett(s.sid), r.right, r.bottom); });
     b.addEventListener('mouseleave', hideTip);
     if (st.left) b.classList.add('left');
+    if (st.below) b.classList.add('below');
     if (st.phone) b.classList.add('keep-note');
-    const m = marker(b, s.geo, st.left ? 'top-right' : 'top-left', st.left ? [6, -8] : [-6, -8], 'marker-story');
+    // Labels sit on the outer side of the village, on empty paper, so they never cover roads.
+    const m = st.below ? marker(b, s.geo, 'top', [3, -4], 'marker-story')
+      : marker(b, s.geo, st.left ? 'top-right' : 'top-left', st.left ? [6, -8] : [-6, -8], 'marker-story');
     if (!st.phone) m.getElement().classList.add('phone-hide');
     movers.push({ m, geo: s.geo, ts: s.ts });
   }
