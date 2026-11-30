@@ -1,5 +1,6 @@
-// Panel furniture: cumulative curve, legends, unit bars, tables, dialogs, tooltip.
-import { fmt, fmt1, pct, widthAt, colorAt } from './scales.js';
+// Page furniture: tooltip, slider sparkline, keys, the by-area block, tables, CSV, dialogs.
+import { BANDS, fmt, pct, mins, widthAt, roundNice } from './scales.js';
+import { AREA_ORDER } from './data.js';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
 export function el(tag, cls, text) {
@@ -31,116 +32,150 @@ export function showTip(nodes, x, y) {
   tip.style.top = `${top}px`;
 }
 export function hideTip() { tip.hidden = true; }
-
 export function nameNode(latin, greek, cls = 't-title') {
   const d = el('div', cls, latin);
   if (greek && greek !== latin) { d.append(' '); d.append(el('span', 'gr', greek)); }
   return d;
 }
 
-// ---------- cumulative curve ----------
-export function makeCurve(container, summary, onSeek) {
-  const cum = summary.cumulative, total = summary.total_population, xmax = summary.slider_max;
-  const W = 320, H = 118, L = 34, R = 8, T = 8, B = 22;
-  const x = (m) => L + (m / xmax) * (W - L - R);
-  const y = (share) => T + (1 - share) * (H - T - B);
-  const at = (m) => cum[Math.max(0, Math.min(cum.length - 1, Math.floor(m)))] / total;
-
-  // first minute at which the share reaches a threshold (for the text alternative)
-  const reach = (s) => cum.findIndex((v) => v / total >= s);
-  const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img',
-    'aria-label': `Cumulative share of residents who can reach a hospital, by driving time: half within ${reach(0.5)} minutes, 90% within ${reach(0.9)} minutes, 99% within ${reach(0.99)} minutes, everyone within ${Math.ceil(xmax)} minutes.` });
-
-  const axis = sv('g', { class: 'axis' });
-  for (const s of [0, 0.5, 1]) {
-    axis.append(sv('line', { class: s === 0 ? 'base' : 'grid', x1: L, x2: W - R, y1: y(s), y2: y(s) }));
-    axis.append(sv('text', { x: L - 6, y: y(s) + 3.5, 'text-anchor': 'end' }, `${s * 100}%`));
-  }
-  for (const m of [0, 15, 30, 45, 60, 75, 90]) {
-    axis.append(sv('text', { x: x(m), y: H - 6, 'text-anchor': 'middle' }, m === 90 ? '90 min' : String(m)));
-  }
-  svg.append(axis);
-
-  let d = '';
-  cum.forEach((v, i) => { const mm = Math.min(i, xmax); d += `${i ? 'L' : 'M'}${x(mm).toFixed(1)},${y(v / total).toFixed(1)}`; });
-  svg.append(sv('path', { class: 'area', d: `${d}L${x(xmax)},${y(0)}L${x(0)},${y(0)}Z` }));
-  svg.append(sv('path', { class: 'ln', d }));
-
-  const markLine = sv('line', { class: 'mark-line', y1: T, y2: y(0) });
-  const markDot = sv('circle', { class: 'mark-dot', r: 4.5 });
-  const hoverG = sv('g', { visibility: 'hidden' });
-  const hoverLine = sv('line', { class: 'hover-line', y1: T, y2: y(0) });
-  const rbg = sv('rect', { class: 'readout-bg', height: 15, rx: 3 });
-  const rtxt = sv('text', { class: 'readout' });
-  hoverG.append(hoverLine, rbg, rtxt);
-  svg.append(markLine, hoverG, markDot);
+// ---------- slider: cumulative sparkline as the track ----------
+export function makeSpark(container, D, max) {
+  const W = 1000, H = 100;
+  const total = D.total;
+  const x = (m) => (Math.min(m, max) / max) * W;
+  const y = (n) => H - (n / total) * H;
+  // share of people reached at each minute, sampled every 0.5 min
+  const pts = [];
+  for (let m = 0; m <= max + 1e-9; m += 0.5) pts.push([x(m), y(reachAt(D, m))]);
+  const line = pts.map(([a, b], i) => `${i ? 'L' : 'M'}${a.toFixed(1)},${b.toFixed(1)}`).join('');
+  const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none' });
+  svg.append(sv('path', { class: 'area', d: `${line}L${W},${H}L0,${H}Z` }));
+  const clip = sv('clipPath', { id: 'spark-clip' });
+  const clipRect = sv('rect', { x: 0, y: 0, width: W, height: H });
+  clip.append(clipRect);
+  svg.append(clip);
+  svg.append(sv('path', { class: 'reached', d: `${line}L${W},${H}L0,${H}Z`, 'clip-path': 'url(#spark-clip)' }));
+  svg.append(sv('line', { class: 'g30', x1: x(30), x2: x(30), y1: 0, y2: H }));
+  svg.append(sv('path', { class: 'ln', d: line }));
+  svg.append(sv('line', { class: 'base', x1: 0, x2: W, y1: H, y2: H }));
   container.append(svg);
-
-  const toMinutes = (ev) => {
-    const r = svg.getBoundingClientRect();
-    const px = ((ev.clientX - r.left) / r.width) * W;
-    return Math.max(0, Math.min(xmax, ((px - L) / (W - L - R)) * xmax));
-  };
-  const hover = (m) => {
-    hoverG.setAttribute('visibility', 'visible');
-    hoverLine.setAttribute('x1', x(m)); hoverLine.setAttribute('x2', x(m));
-    rtxt.textContent = `≤ ${Math.floor(m)} min: ${pct(at(m), 1)}`;
-    const tw = rtxt.getComputedTextLength?.() || 80;
-    const tx = Math.min(Math.max(x(m) - tw / 2, L), W - R - tw);
-    rtxt.setAttribute('x', tx); rtxt.setAttribute('y', T + 22);
-    rbg.setAttribute('x', tx - 3); rbg.setAttribute('y', T + 11); rbg.setAttribute('width', tw + 6);
-  };
-  let dragging = false;
-  svg.addEventListener('pointerdown', (ev) => { dragging = true; svg.setPointerCapture(ev.pointerId); onSeek(toMinutes(ev)); });
-  svg.addEventListener('pointermove', (ev) => { const m = toMinutes(ev); hover(m); if (dragging) onSeek(m); });
-  svg.addEventListener('pointerup', () => { dragging = false; });
-  svg.addEventListener('pointerleave', () => { if (!dragging) hoverG.setAttribute('visibility', 'hidden'); });
-
+  const knob = el('div', 'knob');
+  container.parentElement.append(knob);
   return {
-    set(Tm) {
-      markLine.setAttribute('x1', x(Tm)); markLine.setAttribute('x2', x(Tm));
-      markDot.setAttribute('cx', x(Tm)); markDot.setAttribute('cy', y(at(Tm)));
+    set(T) {
+      clipRect.setAttribute('width', x(T));
+      knob.style.left = `${(Math.min(T, max) / max) * 100}%`;
+      knob.style.top = `${4 + (y(reachAt(D, T)) / H) * 26 - 5}px`;
     },
   };
 }
+function reachAt(D, T) {
+  const { mins: m, cum } = D.reach;
+  let lo = 0, hi = m.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (m[mid] <= T + 1e-9) lo = mid + 1; else hi = mid; }
+  return lo ? cum[lo - 1] : 0;
+}
 
-// ---------- width legend (true widths at the current zoom) ----------
-const WIDTH_SAMPLES = [10, 100, 1000, 10000, 79236];
-export function renderWidthLegend(container, zoom) {
-  const W = 320, lineX0 = 4, lineX1 = 112;
+// ---------- keys ----------
+export function renderSwatches(...containers) {
+  for (const c of containers) {
+    c.replaceChildren(...BANDS.map((b) => { const i = el('i'); i.style.background = b.color; return i; }));
+  }
+}
+
+export function renderWidthLegend(container, zoom, peopleMax, hospital) {
+  const top = roundNice(peopleMax);
+  const samples = [100, 1000, 10000, peopleMax];
+  const W = Math.max(220, Math.round(container.clientWidth || 250)), x0 = 2, x1 = 70;
   let yy = 0;
-  const rows = WIDTH_SAMPLES.map((p) => {
+  const rows = samples.map((p) => {
     const w = widthAt(p, zoom);
-    const h = Math.max(15, w + 6);
+    const h = Math.max(16, w + 5);
     const row = { p, w, cy: yy + h / 2 };
     yy += h;
     return row;
   });
   const svg = sv('svg', { viewBox: `0 0 ${W} ${yy}`, role: 'img',
-    'aria-label': `Line width shows residents using the road: from a hairline for 10 people to the widest trunk for ${fmt(79236)} people (all of Kozani hospital's catchment).` });
+    'aria-label': `Road width shows how many people depend on the road to reach a hospital: from a thin line for 100 people to ${fmt(peopleMax)} people on the main road into ${hospital} (everyone whose nearest hospital is ${hospital}).` });
   for (const r of rows) {
-    svg.append(sv('line', { x1: lineX0 + r.w / 2, x2: lineX1 - r.w / 2, y1: r.cy, y2: r.cy, stroke: colorAt(r.p > 5000 ? 8 : 40), 'stroke-width': r.w.toFixed(2), 'stroke-linecap': 'round' }));
-    svg.append(sv('text', { x: lineX1 + 12, y: r.cy + 4 }, r.p === 79236 ? `${fmt(r.p)} (largest)` : `${fmt(r.p)} residents`));
+    svg.append(sv('line', { x1: x0 + r.w / 2, x2: x1 - r.w / 2, y1: r.cy, y2: r.cy, stroke: '#5f554c', 'stroke-width': r.w.toFixed(2), 'stroke-linecap': 'round' }));
+    const label = r.p === peopleMax ? `${fmt(top)} (main road into ${hospital})` : `${fmt(r.p)} people`;
+    svg.append(sv('text', { x: x1 + 12, y: r.cy + 4 }, label));
   }
   container.replaceChildren(svg);
 }
 
-// ---------- unit bars ----------
-export function renderUnitBars(container, summary) {
-  const units = [...summary.units].sort((a, b) => b.share_over_30 - a.share_over_30);
-  const max = Math.max(...units.map((u) => u.share_over_30));
-  const nodes = [];
-  for (const u of units) {
-    const bar = el('div', 'bar');
-    bar.setAttribute('aria-hidden', 'true');
-    const fill = el('i');
-    fill.style.width = `${(u.share_over_30 / max) * 100}%`;
-    bar.append(fill);
-    const v = el('div', 'val', pct(u.share_over_30));
-    v.append(' ', el('small', null, `(${fmt(u.over_30)})`));
-    nodes.push(el('div', 'u', u.unit), bar, v);
-  }
-  container.replaceChildren(...nodes);
+// ---------- by area ----------
+// Bars: people more than 15 minutes away, on one scale for all four areas, split into the
+// minutes bands. The people within 15 minutes are given as a number at the left, because
+// Kozani's near band would otherwise dwarf everything else.
+export function makeAreas(containers, D) {
+  const areas = AREA_ORDER.map((a) => D.areas.find((x) => x.area === a));
+  const far = (a) => a.people - a.bands[0];
+  const scaleMax = Math.max(...areas.map(far));
+  const instances = containers.map((root) => {
+    const body = root.querySelector('.areas-body');
+    const sub = el('p', 'a-sub', 'Bars show people more than 15 minutes from a hospital, coloured by minutes, on one scale. The tick follows the time slider; the faded part is already within reach.');
+    const head = el('div', 'area-head');
+    head.setAttribute('aria-hidden', 'true');
+    head.append(el('span'), el('span', 'num', 'up to 15 min'), el('span', null, 'more than 15 min →'));
+    const rows = areas.map((a) => {
+      const row = el('div', a.area === 'Grevena' ? 'area-row hl' : 'area-row');
+      const name = el('div', 'a-name', a.area);
+      name.append(el('small', null, `${fmt(a.people)} people`));
+      const near = el('div', 'a-near', fmt(a.bands[0]));
+      const svg = sv('svg', { viewBox: '0 0 200 12', preserveAspectRatio: 'none', role: 'img',
+        'aria-label': `${a.area}: ${fmt(a.people)} people. ${fmt(a.bands[0])} within 15 minutes; ${BANDS.slice(1).map((b, i) => `${fmt(a.bands[i + 1])} ${b.label} minutes`).join(', ')}.` });
+      let x = 0;
+      const segs = [];
+      a.bands.slice(1).forEach((n, i) => {
+        const w = (n / scaleMax) * 200;
+        if (w > 0) {
+          const r = sv('rect', { x: x.toFixed(2), y: 0, width: Math.max(0.4, w - 0.8).toFixed(2), height: 12, fill: BANDS[i + 1].color });
+          svg.append(r);
+          segs.push({ r, x0: x, x1: x + w });
+        }
+        x += w;
+      });
+      const shade = sv('rect', { x: 0, y: 0, width: 0, height: 12, fill: '#fbf8f2', opacity: 0.62 });
+      const mark = sv('line', { x1: 0, x2: 0, y1: -3, y2: 15, stroke: '#2b2420', 'stroke-width': 1.5, 'vector-effect': 'non-scaling-stroke' });
+      svg.append(shade, mark);
+      const over30 = a.beyond(30);
+      const farTxt = el('div', 'a-far');
+      farTxt.append('More than 30 min: ', el('b', null, `${fmt(over30)} people, ${pct(over30 / a.people)}`));
+      row.append(name, near, svg, farTxt);
+      return { a, row, shade, mark, width: x };
+    });
+    const legend = el('div', 'a-legend');
+    legend.setAttribute('aria-hidden', 'true');
+    BANDS.slice(1).forEach((b) => { const s = el('span'); const i = el('i'); i.style.background = b.color; s.append(i, `${b.label}`); legend.append(s); });
+    legend.append(el('span', null, 'min'));
+    const live = el('p', 'a-live');
+    body.replaceChildren(sub, head, ...rows.map((r) => r.row), legend, live);
+    return { rows, live };
+  });
+
+  let lastKey = '';
+  return {
+    // Tref: the minute mark shown on the bars (the slider time, or 30 when the full network is shown)
+    set(Tref) {
+      const k = Math.floor(Tref);
+      if (k === lastKey) return;
+      lastKey = k;
+      for (const inst of instances) {
+        const parts = [];
+        for (const r of inst.rows) {
+          // people between 15 minutes and Tref sit left of the mark
+          const reached = Math.max(0, (r.a.people - r.a.bands[0]) - r.a.beyond(Math.max(15, k)));
+          const xm = (reached / scaleMax) * 200;
+          r.shade.setAttribute('width', xm.toFixed(2));
+          r.mark.setAttribute('x1', xm.toFixed(2)); r.mark.setAttribute('x2', xm.toFixed(2));
+          parts.push(`${r.a.area} ${fmt(r.a.beyond(k))}`);
+        }
+        inst.live.textContent = `More than ${k} minutes away: ${parts.join(' · ')}`;
+      }
+    },
+  };
 }
 
 // ---------- dialogs ----------
@@ -150,21 +185,29 @@ export function wireDialog(dialog, openers, onOpen) {
     o.addEventListener('click', (ev) => {
       ev.preventDefault();
       last = document.activeElement;
+      document.querySelectorAll('dialog[open]').forEach((d) => { if (d !== dialog) d.close(); });
       onOpen?.();
       dialog.showModal();
     });
   }
   dialog.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => dialog.close()));
   dialog.addEventListener('click', (ev) => { if (ev.target === dialog) dialog.close(); });
-  dialog.addEventListener('close', () => { last?.focus?.(); });
+  dialog.addEventListener('close', () => { if (last && document.contains(last)) last.focus?.(); });
 }
 
+const SOURCE_LABELS = [
+  [/OpenStreetMap/i, 'Roads, hospitals, borders and lakes'],
+  [/ELSTAT|Statistical/i, 'Villages, towns and the number of people living in each'],
+  [/Copernicus/i, 'Heights, used for slopes in the road speeds'],
+];
 export function renderSources(ul, sources) {
   ul.replaceChildren(...sources.map((s) => {
     const li = el('li');
+    const what = SOURCE_LABELS.find(([re]) => re.test(s.name))?.[1];
+    if (what) li.append(`${what}: `);
     const a = el('a', null, s.name);
     a.href = s.url; a.rel = 'noopener';
-    li.append(a, ` — ${s.use}. `, el('span', 'lic', s.licence));
+    li.append(a, '. ', el('span', 'lic', s.licence));
     return li;
   }));
 }
@@ -179,11 +222,7 @@ function buildTable(table, cols, rows, { sortable = false, initial = null } = {}
     if (sortable) {
       const b = el('button', null, c.label);
       b.type = 'button';
-      b.addEventListener('click', () => {
-        sortDir = sortKey === c.key ? -sortDir : (c.num ? -1 : 1);
-        sortKey = c.key;
-        draw();
-      });
+      b.addEventListener('click', () => { sortDir = sortKey === c.key ? -sortDir : (c.num ? -1 : 1); sortKey = c.key; draw(); });
       th.append(b);
     } else th.textContent = c.label;
     tr.append(th);
@@ -194,17 +233,10 @@ function buildTable(table, cols, rows, { sortable = false, initial = null } = {}
   const draw = () => {
     let data = rows;
     if (sortKey) {
-      const c = cols.find((k) => k.key === sortKey);
-      const v = c.sort ?? ((r) => r[c.key]);
-      data = [...rows].sort((a, b) => {
-        const A = v(a), B = v(b);
-        return (typeof A === 'string' ? A.localeCompare(B, 'el') : A - B) * sortDir;
-      });
+      const v = cols.find((k) => k.key === sortKey).sort ?? ((r) => r[sortKey]);
+      data = [...rows].sort((a, b) => { const A = v(a), B = v(b); return (typeof A === 'string' ? A.localeCompare(B, 'el') : A - B) * sortDir; });
     }
-    ths.forEach((th, i) => {
-      if (!sortable) return;
-      th.setAttribute('aria-sort', cols[i].key === sortKey ? (sortDir > 0 ? 'ascending' : 'descending') : 'none');
-    });
+    if (sortable) ths.forEach((th, i) => th.setAttribute('aria-sort', cols[i].key === sortKey ? (sortDir > 0 ? 'ascending' : 'descending') : 'none'));
     const frag = document.createDocumentFragment();
     for (const r of data) {
       const row = el('tr');
@@ -222,35 +254,75 @@ function buildTable(table, cols, rows, { sortable = false, initial = null } = {}
 }
 
 export function renderTables(D) {
-  const hospRows = [...D.hosp.values()].filter((h) => h.in_region || h.residents > 0)
-    .sort((a, b) => b.residents - a.residents);
+  const hospRows = [...D.hosp.values()].sort((a, b) => b.residents - a.residents);
   buildTable(document.getElementById('t-hosp'), [
     { key: 'label', label: 'Hospital' },
     { key: 'name', label: 'Name (Greek)' },
-    { key: 'in_region', label: 'In region', render: (r) => (r.in_region ? 'yes' : 'no') },
-    { key: 'residents', label: 'Residents served', num: true, render: (r) => fmt(r.residents) },
-    { key: 'settlements', label: 'Settlements', num: true },
-    { key: 'mean_minutes', label: 'Mean minutes', num: true, render: (r) => (r.mean_minutes == null ? '–' : fmt1(r.mean_minutes)) },
+    { key: 'residents', label: 'People for whom it is nearest', num: true, render: (r) => fmt(r.residents) },
+    { key: 'settlements', label: 'Villages and towns', num: true },
+    { key: 'mean_minutes', label: 'Average drive (min)', num: true, render: (r) => (r.mean_minutes == null ? '–' : mins(r.mean_minutes)) },
   ], hospRows);
 
-  const unitRows = [...D.summary.units].sort((a, b) => b.share_over_30 - a.share_over_30);
-  unitRows.push({ unit: 'Western Macedonia (all)', ...D.summary.region });
+  const unitRows = D.areas.map((a) => areaRow(a, D));
+  const all = { area: 'Western Macedonia', people: D.total, within15: 0, b: [0, 0, 0, 0], over30: 0 };
+  unitRows.forEach((r) => { all.within15 += r.within15; r.b.forEach((v, i) => { all.b[i] += v; }); all.over30 += r.over30; });
+  all.share30 = all.over30 / all.people;
+  unitRows.push(all);
   buildTable(document.getElementById('t-units'), [
-    { key: 'unit', label: 'Regional unit' },
-    { key: 'population', label: 'Residents', num: true, render: (r) => fmt(r.population) },
-    { key: 'over_30', label: 'Beyond 30 min', num: true, render: (r) => fmt(r.over_30) },
-    { key: 'share_over_30', label: 'Share beyond 30 min', num: true, render: (r) => pct(r.share_over_30, 1) },
-    { key: 'mean_minutes', label: 'Mean minutes (population-weighted)', num: true, render: (r) => fmt1(r.mean_minutes) },
+    { key: 'area', label: 'Area' },
+    { key: 'people', label: 'People', num: true, render: (r) => fmt(r.people) },
+    { key: 'within15', label: 'Up to 15 min', num: true, render: (r) => fmt(r.within15) },
+    { key: 'b0', label: '15–30 min', num: true, render: (r) => fmt(r.b[0]) },
+    { key: 'b1', label: '30–45 min', num: true, render: (r) => fmt(r.b[1]) },
+    { key: 'b2', label: '45–60 min', num: true, render: (r) => fmt(r.b[2]) },
+    { key: 'b3', label: 'Over 60 min', num: true, render: (r) => fmt(r.b[3]) },
+    { key: 'over30', label: 'More than 30 min away', num: true, render: (r) => `${fmt(r.over30)} (${pct(r.share30)})` },
   ], unitRows);
 
   const greek = (r) => { const s = el('span'); s.append(r.name_latin, ' '); s.append(el('span', 'gr', r.name)); return s; };
   buildTable(document.getElementById('t-sett'), [
-    { key: 'name_latin', label: 'Settlement', render: greek },
+    { key: 'name_latin', label: 'Village or town', render: greek },
     { key: 'municipality_latin', label: 'Municipality' },
-    { key: 'unit', label: 'Regional unit' },
-    { key: 'population', label: 'Residents', num: true, render: (r) => fmt(r.population) },
-    { key: 'minutes', label: 'Minutes', num: true, render: (r) => fmt1(r.minutes) },
+    { key: 'unit', label: 'Area' },
+    { key: 'population', label: 'People', num: true, render: (r) => fmt(r.population) },
+    { key: 'minutes', label: 'Drive (min)', num: true, render: (r) => mins(r.minutes) },
     { key: 'hospital', label: 'Nearest hospital' },
   ], D.S, { sortable: true, initial: { key: 'minutes', dir: -1 } });
-  document.getElementById('t-sett-note').textContent = `(all ${D.S.length}, including ${D.S.filter((s) => !s.population).length} with no residents; click a column heading to sort)`;
+  const empty = D.S.filter((s) => !s.population).length;
+  document.getElementById('t-sett-note').textContent = `All ${D.S.length} villages and towns (${empty} have no permanent residents). Click a heading to sort.`;
+}
+
+function areaRow(a) {
+  const over30 = a.beyond(30);
+  return { area: a.area, people: a.people, within15: a.bands[0], b: a.bands.slice(1), over30, share30: over30 / a.people };
+}
+
+// ---------- CSV (generated here, so nothing is fetched) ----------
+function csvCell(v) {
+  const s = v == null ? '' : String(v);
+  return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+function download(name, rows) {
+  const text = '﻿' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  const a = el('a');
+  a.href = url; a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+export function wireCsv(D) {
+  document.getElementById('csv-villages').addEventListener('click', () => {
+    const rows = [['code', 'name_greek', 'name_latin', 'municipality_greek', 'municipality_latin', 'area', 'people_2021', 'drive_minutes', 'nearest_hospital']];
+    for (const s of [...D.S].sort((a, b) => b.minutes - a.minutes)) {
+      rows.push([s.code, s.name, s.name_latin, s.municipality, s.municipality_latin, s.unit, s.population, s.minutes.toFixed(1), s.hospital]);
+    }
+    download('villages-drive-to-hospital.csv', rows);
+  });
+  document.getElementById('csv-areas').addEventListener('click', () => {
+    const rows = [['area', 'people_2021', 'up_to_15_min', '15_30_min', '30_45_min', '45_60_min', 'over_60_min', 'more_than_25_min', 'more_than_30_min', 'more_than_35_min', 'share_more_than_30_min']];
+    for (const a of D.areas) {
+      rows.push([a.area, a.people, ...a.bands, a.beyond(25), a.beyond(30), a.beyond(35), (a.beyond(30) / a.people).toFixed(3)]);
+    }
+    download('areas-drive-to-hospital.csv', rows);
+  });
 }

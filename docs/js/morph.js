@@ -33,7 +33,7 @@ export function createMorph(map, canvas) {
 
   // items: [{ from: [[lon,lat]], to: [[lon,lat]], people, color, alpha }]
   // dots:  [{ from: [lon,lat], to: [lon,lat] }]
-  function run({ items, dots, duration = 1300, onFrame, onDone }) {
+  function run({ items, dots, duration = 1100, onFrame, onDone }) {
     cancelAnimationFrame(raf);
     canvas.style.display = 'block';
     resize();
@@ -64,9 +64,9 @@ export function createMorph(map, canvas) {
         }
         ctx.stroke();
       }
-      ctx.globalAlpha = 0.85;
-      ctx.fillStyle = '#d6dce3';
-      const r = Math.max(1.4, Math.min(4, 1.6 + (z - 7) * 0.35));
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = '#2b2420';
+      const r = Math.max(1, Math.min(3.5, 1.1 + (z - 8.3) * 0.6));
       for (const d of Dt) {
         ctx.beginPath();
         ctx.arc(X(d.a[0] + (d.b[0] - d.a[0]) * t), Y(d.a[1] + (d.b[1] - d.a[1]) * t), r, 0, 2 * Math.PI);

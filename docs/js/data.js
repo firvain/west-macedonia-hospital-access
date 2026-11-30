@@ -1,30 +1,22 @@
 // Loading and preparing the exported data (see data/README.md for the contract).
+import { bandOf, BANDS } from './scales.js';
 
 const BASE = 'data/';
 
-async function getJSON(name) {
+async function getJSON(name, onDone) {
   const res = await fetch(BASE + name);
   if (!res.ok) throw new Error(`${name}: HTTP ${res.status}`);
-  return res.json();
+  const json = await res.json();
+  onDone?.();
+  return json;
 }
 
-export async function loadCore() {
-  const [flows, settlements, hospitals, region, units, lakes, summary] = await Promise.all([
-    getJSON('flows.geojson'),
-    getJSON('settlements.geojson'),
-    getJSON('hospitals.geojson'),
-    getJSON('region.geojson'),
-    getJSON('units.geojson'),
-    getJSON('lakes.geojson'),
-    getJSON('summary.json'),
-  ]);
+export async function loadCore(onProgress) {
+  const names = ['flows.geojson', 'settlements.geojson', 'hospitals.geojson', 'region.geojson', 'units.geojson', 'lakes.geojson', 'summary.json'];
+  let done = 0;
+  const tick = () => onProgress?.(++done / names.length);
+  const [flows, settlements, hospitals, region, units, lakes, summary] = await Promise.all(names.map((n) => getJSON(n, tick)));
   return { flows, settlements, hospitals, region, units, lakes, summary };
-}
-
-let isoPromise = null;
-export function loadIsochrones() {
-  isoPromise ??= getJSON('isochrones.geojson');
-  return isoPromise;
 }
 
 // ---------- geometry helpers ----------
@@ -38,17 +30,17 @@ export function haversineKm(a, b) {
   return 2 * R * Math.asin(Math.sqrt(s));
 }
 
-// Time-space position: same bearing from the hospital node, distance = minutes * kmPerMin.
-function toTimeSpace(p, node, minutes, kmPerMin) {
+// Time map position: same direction from the hospital, distance = minutes * kmPerMin.
+export function toTimeSpace(p, node, minutes, kmPerMin) {
   const kx = KM_LON(node[1]);
   const dx = (p[0] - node[0]) * kx, dy = (p[1] - node[1]) * KM_LAT;
   const d = Math.hypot(dx, dy);
   if (d < 1e-9 || minutes <= 0) return [node[0], node[1]];
   const r = minutes * kmPerMin;
-  return [node[0] + (dx / d) * r / kx, node[1] + (dy / d) * r / KM_LAT];
+  return [node[0] + ((dx / d) * r) / kx, node[1] + ((dy / d) * r) / KM_LAT];
 }
 
-export function ringCoords(node, minutes, kmPerMin, n = 128) {
+export function ringCoords(node, minutes, kmPerMin, n = 160) {
   const kx = KM_LON(node[1]), r = minutes * kmPerMin, out = [];
   for (let i = 0; i <= n; i++) {
     const a = (i / n) * 2 * Math.PI;
@@ -56,9 +48,7 @@ export function ringCoords(node, minutes, kmPerMin, n = 128) {
   }
   return out;
 }
-export function ringTop(node, minutes, kmPerMin) {
-  return [node[0], node[1] + (minutes * kmPerMin) / KM_LAT];
-}
+export const ringTop = (node, minutes, kmPerMin) => [node[0], node[1] + (minutes * kmPerMin) / KM_LAT];
 
 // ---------- preparation ----------
 export function prepare(raw) {
@@ -67,9 +57,8 @@ export function prepare(raw) {
   const hosp = new Map();
   for (const f of hospitals.features) hosp.set(f.properties.label, { ...f.properties, point: f.geometry.coordinates });
 
-  // Scale for the time-space view: population-weighted median of straight-line km per
-  // minute between each settlement and its hospital node, so that a "typical" place
-  // stays roughly where it is and slow places are pushed outward.
+  // Scale for the time map: population-weighted median of straight-line km per minute
+  // between each village and its hospital, so a typical place stays roughly where it is.
   const ratios = [];
   for (const s of settlements.features) {
     const p = s.properties;
@@ -77,8 +66,7 @@ export function prepare(raw) {
     const node = hosp.get(p.hospital)?.node;
     if (!node) continue;
     const c = s.geometry.coordinates;
-    const d = Math.hypot((c[0] - node[0]) * KM_LON(node[1]), (c[1] - node[1]) * KM_LAT);
-    ratios.push([d / p.minutes, p.population]);
+    ratios.push([Math.hypot((c[0] - node[0]) * KM_LON(node[1]), (c[1] - node[1]) * KM_LAT) / p.minutes, p.population]);
   }
   ratios.sort((a, b) => a[0] - b[0]);
   const totW = ratios.reduce((s, r) => s + r[1], 0);
@@ -86,21 +74,16 @@ export function prepare(raw) {
   for (const [r, w] of ratios) { acc += w; if (acc >= totW / 2) { kmPerMin = r; break; } }
   kmPerMin = Math.round(kmPerMin * 100) / 100;
 
-  // Flow features
   const F = flows.features.map((f, fid) => {
-    const p = f.properties;
-    const coords = f.geometry.coordinates;
-    const m = p.m;
+    const p = f.properties, coords = f.geometry.coordinates, m = p.m;
     const node = hosp.get(p.hospital)?.node ?? coords[coords.length - 1];
-    const ts = coords.map((c, i) => toTimeSpace(c, node, m[i], kmPerMin));
     return {
-      fid, coords, ts, m, people: p.people, t0: p.t0, t1: p.t1, hospital: p.hospital,
-      cls: p.cls, code: p.code ?? null, down: -1, ups: [],
+      fid, coords, m, people: p.people, t0: p.t0, t1: p.t1, hospital: p.hospital, cls: p.cls, code: p.code ?? null,
+      ts: coords.map((c, i) => toTimeSpace(c, node, m[i], kmPerMin)), down: -1, ups: [],
     };
   });
 
-  // Connectivity: the last coordinate of a feature is the first coordinate of the next
-  // one downstream (same hospital tree).
+  // Connectivity: a road's last point is the first point of the next road towards the hospital.
   const key = (c) => `${c[0]},${c[1]}`;
   const starts = new Map();
   for (const f of F) {
@@ -118,7 +101,6 @@ export function prepare(raw) {
     F[f.down].ups.push(f.fid);
   }
 
-  // Settlements -> first feature of their route (the access leg starting at the point)
   const startByCode = new Map();
   for (const f of F) {
     if (!f.code) continue;
@@ -127,29 +109,48 @@ export function prepare(raw) {
   }
 
   const S = settlements.features.map((s, i) => {
-    const p = s.properties;
-    const node = hosp.get(p.hospital)?.node;
-    const geo = s.geometry.coordinates;
-    return {
-      ...p, sid: i, geo,
-      ts: node ? toTimeSpace(geo, node, p.minutes, kmPerMin) : geo,
-      startFid: startByCode.get(p.code) ?? -1,
-    };
+    const p = s.properties, node = hosp.get(p.hospital)?.node, geo = s.geometry.coordinates;
+    return { ...p, sid: i, geo, ts: node ? toTimeSpace(geo, node, p.minutes, kmPerMin) : geo, startFid: startByCode.get(p.code) ?? -1 };
   });
 
-  // Residents beyond 30 minutes per unit, counted from the settlements so the numbers
-  // agree exactly with the slider counter (summary.json gives rounded shares).
-  const over30 = new Map();
-  for (const s of S) {
-    if (s.minutes > 30) over30.set(s.unit, (over30.get(s.unit) || 0) + s.population);
-  }
-  summary.units.forEach((u) => { u.over_30 = over30.get(u.unit) || 0; });
-  summary.region.over_30 = [...over30.values()].reduce((a, b) => a + b, 0);
-
-  // Rendering order: thin under thick.
+  // Thin under thick.
   const order = F.map((f) => f.fid).sort((a, b) => F[a].people - F[b].people || F[b].t0 - F[a].t0);
+  const top = F.reduce((m, f) => (f.people > m.people ? f : m), F[0]);
+  const peopleMax = top.people, peopleMaxHospital = top.hospital;
 
-  return { F, S, hosp, order, kmPerMin, summary };
+  // People sorted by minutes, for "how many within T" (exact, from the villages).
+  const pops = S.filter((s) => s.population > 0).sort((a, b) => a.minutes - b.minutes);
+  let run = 0;
+  const reach = { mins: pops.map((s) => s.minutes), cum: pops.map((s) => (run += s.population)) };
+  const total = run;
+
+  return { F, S, hosp, order, kmPerMin, summary, reach, total, peopleMax, peopleMaxHospital, areas: areaStats(S) };
+}
+
+// People living within T minutes (minutes <= T).
+export function reachedAt(D, T) {
+  const { mins: m, cum } = D.reach;
+  let lo = 0, hi = m.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (m[mid] <= T + 1e-9) lo = mid + 1; else hi = mid; }
+  return lo ? cum[lo - 1] : 0;
+}
+
+// Per area: total people, people per minutes band, and a sorted list for "beyond T".
+export const AREA_ORDER = ['Kozani', 'Grevena', 'Kastoria', 'Florina'];
+function areaStats(S) {
+  const out = new Map(AREA_ORDER.map((a) => [a, { area: a, people: 0, bands: BANDS.map(() => 0), list: [] }]));
+  for (const s of S) {
+    const a = out.get(s.unit);
+    if (!a || !s.population) continue;
+    a.people += s.population;
+    a.bands[bandOf(s.minutes)] += s.population;
+    a.list.push([s.minutes, s.population]);
+  }
+  for (const a of out.values()) {
+    a.list.sort((x, y) => x[0] - y[0]);
+    a.beyond = (T) => a.list.reduce((n, [m, p]) => (m > T ? n + p : n), 0);
+  }
+  return [...out.values()];
 }
 
 export function routeFrom(F, fid) {
@@ -180,9 +181,8 @@ export function routeLengthKm(F, fids) {
   return km;
 }
 
-// Geometry of a feature visible at slider time T, in the chosen space.
-// Returns null if hidden, the full coordinates if complete, or a truncated copy
-// running from the point where m == T to the downstream end.
+// Geometry of a road shown at slider time T in the chosen space: null if hidden, the
+// full line if complete, or a copy cut at the point where m == T.
 export function partialCoords(f, T, space) {
   const c = space === 'time' ? f.ts : f.coords;
   if (T < f.t0) return null;
@@ -195,6 +195,5 @@ export function partialCoords(f, T, space) {
   const span = m[i - 1] - m[i];
   const t = span > 0 ? (T - m[i]) / span : 0;
   const a = c[i], b = c[i - 1];
-  const head = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-  return [head, ...c.slice(i)];
+  return [[a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], ...c.slice(i)];
 }

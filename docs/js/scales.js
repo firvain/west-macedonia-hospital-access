@@ -1,86 +1,83 @@
-// Shared encodings: colour = minutes still to drive, width = residents (square root).
-// The ramp is one hue (OKLCH h≈66, amber) stepped L 0.52 → 0.95; it was checked with the
-// dataviz validator as an ordinal ramp against the land (#131920) and page (#0b0e12)
-// surfaces: monotone lightness, adjacent ΔL ≥ 0.06, dark end ≥ 3:1, single hue.
-// The far (remote) end is the bright end so thin mountain branches stay visible.
+// Shared encodings: colour = minutes left to drive (five bands), width = people (square root).
+//
+// The five band colours are one warm hue family (OKLCH h 60° → 26°, L 0.70 → 0.27), darkest
+// for the furthest places, so thin remote roads carry the strongest ink. Checked with the
+// dataviz validator as an ordinal ramp on the three paper surfaces used (#f6f1e8 land,
+// #ebe5d9 page, #fbf8f2 cards): monotone lightness, adjacent ΔL ≥ 0.06, hue spread 33°,
+// lightest step 2.45 / 2.20 / 2.60 : 1 (floor 2:1). Contrast of the darker steps on land:
+// 3.8, 6.0, 9.4 and 13.7 : 1.
 
-export const RAMP = [
-  [0, '#915b18'],
-  [15, '#b47223'],
-  [30, '#d58c37'],
-  [45, '#f0aa60'],
-  [60, '#fdc996'],
-  [75, '#ffe9cf'],
+export const BANDS = [
+  { min: 0, max: 15, color: '#d28c50', label: 'up to 15' },
+  { min: 15, max: 30, color: '#ba632d', label: '15–30' },
+  { min: 30, max: 45, color: '#9a3f1c', label: '30–45' },
+  { min: 45, max: 60, color: '#6d291d', label: '45–60' },
+  { min: 60, max: Infinity, color: '#431613', label: 'over 60' },
 ];
 
-export const PEOPLE_MAX = 79236;
+export const bandOf = (minutes) => {
+  for (let i = BANDS.length - 1; i >= 0; i--) if (minutes > BANDS[i].min) return i;
+  return 0;
+};
+export const colorAt = (minutes) => BANDS[bandOf(minutes)].color;
 
-// Width stops by zoom: [zoom, width at 1 resident, width at PEOPLE_MAX].
-// sqrt scale between them, so area-like perception of the trunks; the floor keeps
-// single-family branches visible.
-const WIDTH_STOPS = [
-  [5, 0.45, 4.5],
-  [7, 0.7, 8],
-  [8, 0.85, 12],
-  [9, 1.05, 18],
-  [11, 1.5, 34],
-  [14, 2.4, 76],
-];
-
-const sqrtShare = ['sqrt', ['/', ['get', 'people'], PEOPLE_MAX]];
-
-export function widthExpr(extra = 0, mult = 1) {
-  const out = ['interpolate', ['exponential', 1.6], ['zoom']];
-  for (const [z, a, b] of WIDTH_STOPS) {
-    out.push(z, ['+', a * mult + extra, ['*', (b - a) * mult, sqrtShare]]);
-  }
-  return out;
-}
-
-// Same width in JS (for the legend and the morph canvas).
-export function widthAt(people, zoom, extra = 0) {
-  const s = Math.sqrt(people / PEOPLE_MAX);
-  const W = WIDTH_STOPS;
-  if (zoom <= W[0][0]) return W[0][1] + (W[0][2] - W[0][1]) * s + extra;
-  for (let i = 1; i < W.length; i++) {
-    if (zoom <= W[i][0]) {
-      const [z0, a0, b0] = W[i - 1], [z1, a1, b1] = W[i];
-      const w0 = a0 + (b0 - a0) * s, w1 = a1 + (b1 - a1) * s;
-      // exponential interpolation, base 1.6, as in the style expression
-      const base = 1.6, d = z1 - z0, p = zoom - z0;
-      const t = (Math.pow(base, p) - 1) / (Math.pow(base, d) - 1);
-      return w0 + (w1 - w0) * t + extra;
-    }
-  }
-  const L = W[W.length - 1];
-  return L[1] + (L[2] - L[1]) * s + extra;
-}
-
-// Minutes "still to drive" for a feature: its midpoint.
+// Minutes left for a road: its midpoint.
 export const midMinutes = ['/', ['+', ['get', 't0'], ['get', 't1']], 2];
 
 export function colorExpr(input = midMinutes) {
-  const out = ['interpolate', ['linear'], input];
-  for (const [m, c] of RAMP) out.push(m, c);
+  const out = ['step', input, BANDS[0].color];
+  for (let i = 1; i < BANDS.length; i++) out.push(BANDS[i].min, BANDS[i].color);
   return out;
 }
 
-const hex2rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-const RAMP_RGB = RAMP.map(([m, c]) => [m, hex2rgb(c)]);
-export function colorAt(min) {
-  if (min <= RAMP_RGB[0][0]) return `rgb(${RAMP_RGB[0][1]})`;
-  for (let i = 1; i < RAMP_RGB.length; i++) {
-    const [m1, c1] = RAMP_RGB[i];
-    if (min <= m1) {
-      const [m0, c0] = RAMP_RGB[i - 1];
-      const t = (min - m0) / (m1 - m0);
-      return `rgb(${c0.map((v, k) => Math.round(v + (c1[k] - v) * t)).join(',')})`;
+// Width: square root of people, so a road's area grows with the people on it.
+export const PEOPLE_REF = 80000;
+// [zoom, width for 1 person, width for PEOPLE_REF people]
+const WIDTH_STOPS = [
+  [5, 0.4, 4],
+  [7, 0.6, 7],
+  [8, 0.7, 10],
+  [9, 0.9, 15],
+  [11, 1.3, 26],
+  [14, 2, 56],
+];
+const BASE = 1.6;
+const sqrtShare = ['sqrt', ['/', ['get', 'people'], PEOPLE_REF]];
+
+export function widthExpr(extra = 0) {
+  const out = ['interpolate', ['exponential', BASE], ['zoom']];
+  for (const [z, a, b] of WIDTH_STOPS) out.push(z, ['+', a + extra, ['*', b - a, sqrtShare]]);
+  return out;
+}
+
+export function widthAt(people, zoom, extra = 0) {
+  const s = Math.sqrt(people / PEOPLE_REF);
+  const W = WIDTH_STOPS;
+  const at = (i) => W[i][1] + (W[i][2] - W[i][1]) * s;
+  if (zoom <= W[0][0]) return at(0) + extra;
+  for (let i = 1; i < W.length; i++) {
+    if (zoom <= W[i][0]) {
+      const d = W[i][0] - W[i - 1][0], p = zoom - W[i - 1][0];
+      const t = (Math.pow(BASE, p) - 1) / (Math.pow(BASE, d) - 1);
+      return at(i - 1) + (at(i) - at(i - 1)) * t + extra;
     }
   }
-  return `rgb(${RAMP_RGB[RAMP_RGB.length - 1][1]})`;
+  return at(W.length - 1) + extra;
 }
 
 const nf = new Intl.NumberFormat('en-GB');
 export const fmt = (n) => nf.format(Math.round(n));
-export const fmt1 = (n) => (Math.round(n * 10) / 10).toFixed(1);
-export const pct = (x, d = 0) => `${(x * 100).toFixed(d)}%`;
+export const pct = (x) => `${Math.round(x * 100)}%`;
+export const mins = (m) => String(Math.round(m));
+// "14–16 minutes" or "15 minutes"
+export function minRange(a, b) {
+  const x = Math.round(a), y = Math.round(b);
+  return x === y ? `${x}` : `${x}–${y}`;
+}
+// Round for prose: nearest 1,000 above 10,000; nearest 100 above 1,000.
+export function roundNice(n) {
+  if (n >= 10000) return Math.round(n / 1000) * 1000;
+  if (n >= 1000) return Math.round(n / 100) * 100;
+  if (n >= 100) return Math.round(n / 10) * 10;
+  return Math.round(n);
+}
