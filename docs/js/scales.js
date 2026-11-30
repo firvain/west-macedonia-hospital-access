@@ -42,11 +42,14 @@ const WIDTH_STOPS = [
   [14, 2, 56],
 ];
 const BASE = 1.6;
-const sqrtShare = ['sqrt', ['/', ['get', 'people'], PEOPLE_REF]];
+// people on a road: by default its final number; the journeys animation can pass the number
+// of people who have already driven it (feature-state 'passed')
+export const PASSED = ['coalesce', ['feature-state', 'passed'], ['get', 'people']];
 
-export function widthExpr(extra = 0) {
+export function widthExpr(extra = 0, people = ['get', 'people']) {
+  const share = ['sqrt', ['/', people, PEOPLE_REF]];
   const out = ['interpolate', ['exponential', BASE], ['zoom']];
-  for (const [z, a, b] of WIDTH_STOPS) out.push(z, ['+', a + extra, ['*', b - a, sqrtShare]]);
+  for (const [z, a, b] of WIDTH_STOPS) out.push(z, ['+', a + extra, ['*', b - a, share]]);
   return out;
 }
 

@@ -166,6 +166,8 @@ body.find-open .selcard { top: 186px; }
 .k-hosp::before { content: ""; position: absolute; inset: 3px; background:
   linear-gradient(var(--land), var(--land)) center / 2px 7px no-repeat, linear-gradient(var(--land), var(--land)) center / 7px 2px no-repeat; }
 .k-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--ink); }
+.k-trav { width: 8px; height: 8px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 1px var(--raised), 0 0 0 1.6px var(--outline); }
+.key-marks { flex-wrap: wrap; }
 .invite { margin: 10px 0 0; font-family: var(--serif); font-style: italic; font-size: 14px; color: var(--ink); }
 
 /* ---------- by area (bottom right) ---------- */

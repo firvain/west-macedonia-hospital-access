@@ -38,7 +38,7 @@ export function createMorph(map, canvas) {
     canvas.style.display = 'block';
     resize();
     const P = items.map((it) => ({ a: packMerc(it.from), b: packMerc(it.to), people: it.people, color: it.color, alpha: it.alpha ?? 1, width: it.width, dash: it.dash, fade: it.fade }));
-    const Dt = dots.map((d) => ({ a: [mx(d.from[0]), my(d.from[1])], b: [mx(d.to[0]), my(d.to[1])] }));
+    const Dt = dots.map((d) => ({ a: [mx(d.from[0]), my(d.from[1])], b: [mx(d.to[0]), my(d.to[1])], big: !!d.big }));
     const ref0 = [20, 41.5], ref1 = [23, 39];
     const m0 = [mx(ref0[0]), my(ref0[1])], m1 = [mx(ref1[0]), my(ref1[1])];
     const t0 = performance.now();
@@ -73,8 +73,9 @@ export function createMorph(map, canvas) {
       const r = Math.max(1, Math.min(3.5, 1.1 + (z - 8.3) * 0.6));
       for (const d of Dt) {
         ctx.beginPath();
-        ctx.arc(X(d.a[0] + (d.b[0] - d.a[0]) * t), Y(d.a[1] + (d.b[1] - d.a[1]) * t), r, 0, 2 * Math.PI);
+        ctx.arc(X(d.a[0] + (d.b[0] - d.a[0]) * t), Y(d.a[1] + (d.b[1] - d.a[1]) * t), d.big ? r * 2 : r, 0, 2 * Math.PI);
         ctx.fill();
+        if (d.big) { ctx.strokeStyle = '#fbf8f2'; ctx.lineWidth = 1; ctx.stroke(); }
       }
       ctx.globalAlpha = 1;
       onFrame?.(t);

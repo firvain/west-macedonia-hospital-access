@@ -287,19 +287,83 @@ export function routeLengthKm(F, fids) {
   return km;
 }
 
-// Geometry of a road shown at slider time T in the chosen space: null if hidden, the
-// full line if complete, or a copy cut at the point where m == T.
-export function partialCoords(f, T, space) {
+// ---------- journeys ----------
+// Everyone sets off from home at the same moment. At time T a village whose drive is M
+// minutes is at the point of its route where M - T minutes remain. A stretch of road is
+// drawn once the first traveller from upstream has driven it.
+export function prepareJourneys(D) {
+  const { F, S } = D;
+  // smallest drive time among the villages whose route uses each road
+  const minM = new Float64Array(F.length).fill(NaN);
+  const calc = (fid) => {
+    if (!Number.isNaN(minM[fid])) return minM[fid];
+    const f = F[fid];
+    let v = f.ups.length ? Infinity : f.t1;          // a village's own first walking leg starts at its drive time
+    for (const u of f.ups) v = Math.min(v, calc(u));
+    minM[fid] = v;
+    return v;
+  };
+  for (const f of F) {
+    f.minM = calc(f.fid);
+    f.startAt = Math.max(0, f.minM - f.t1);   // first traveller reaches the upstream end
+    f.fullAt = Math.max(0, f.minM - f.t0);    // ... and the downstream end
+  }
+  // each inhabited village's route, and the moments its traveller passes each road
+  const ev = F.map(() => []);
+  D.travellers = [];
+  for (const s of S) {
+    if (!s.population || s.startFid < 0) continue;
+    const route = routeFrom(F, s.startFid);
+    s.route = route;
+    s.M = F[route[0]].t1;                         // drive time on the route (s.minutes to 0.1)
+    D.travellers.push(s);
+    for (const fid of route) ev[fid].push([s.M - F[fid].t1, s.population]);
+  }
+  for (const f of F) {
+    const e = ev[f.fid].sort((a, b) => a[0] - b[0]);
+    let c = 0;
+    f.evT = Float64Array.from(e, (x) => x[0]);
+    f.evCum = Float64Array.from(e, (x) => (c += x[1]));
+  }
+}
+
+// people whose traveller has passed the upstream end of road f by time T
+export function passedAt(f, T) {
+  const t = f.evT;
+  let lo = 0, hi = t.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (t[mid] <= T + 1e-9) lo = mid + 1; else hi = mid; }
+  return lo ? f.evCum[lo - 1] : 0;
+}
+
+// the part of road f driven by time T (from its upstream end), in either space
+export function drawnCoords(f, T, space) {
   const c = space === 'time' ? f.ts : f.coords;
-  if (T < f.t0) return null;
-  if (T >= f.t1) return c;
-  const m = f.m;
+  if (T < f.startAt - 1e-9) return null;
+  if (T >= f.fullAt) return c;
+  const R = f.minM - T, m = f.m;
+  let j = 0;
+  while (j + 1 < m.length && m[j + 1] >= R) j++;
+  if (j >= m.length - 1) return c;
+  const span = m[j] - m[j + 1];
+  const t = span > 0 ? (m[j] - R) / span : 0;
+  const a = c[j], b = c[j + 1];
+  return [...c.slice(0, j + 1), [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]];
+}
+
+// where village s's traveller is at time T (null once arrived)
+export function travellerAt(F, s, T, space) {
+  if (T >= s.M) return null;
+  const r = s.M - T;
+  const route = s.route;
+  let k = 0;
+  while (k < route.length - 1 && F[route[k]].t0 > r) k++;
+  const f = F[route[k]], c = space === 'time' ? f.ts : f.coords, m = f.m;
+  if (r >= m[0]) return c[0];
   let i = 0;
-  while (i < m.length && m[i] > T) i++;
-  if (i >= m.length) return null;
-  if (i === 0) return c;
-  const span = m[i - 1] - m[i];
-  const t = span > 0 ? (T - m[i]) / span : 0;
-  const a = c[i], b = c[i - 1];
-  return [[a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], ...c.slice(i)];
+  while (i + 1 < m.length && m[i + 1] > r) i++;
+  if (i + 1 >= m.length) return c[c.length - 1];
+  const span = m[i] - m[i + 1];
+  const t = span > 0 ? (m[i] - r) / span : 0;
+  const a = c[i], b = c[i + 1];
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 }

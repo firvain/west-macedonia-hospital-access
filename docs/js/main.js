@@ -1,7 +1,7 @@
 // Roads to the hospital: map wiring.
 import * as maplibregl from '../vendor/maplibre-gl/maplibre-gl.mjs';
-import { loadCore, prepare, reachedAt, routeFrom, catchmentOf, routeLengthKm, partialCoords } from './data.js';
-import { widthExpr, colorExpr, colorAt, fmt, pct, mins, minRange, roundNice } from './scales.js';
+import { loadCore, prepare, reachedAt, routeFrom, catchmentOf, routeLengthKm, prepareJourneys, drawnCoords, travellerAt, passedAt } from './data.js';
+import { PASSED, widthExpr, colorExpr, colorAt, fmt, pct, mins, minRange, roundNice } from './scales.js';
 import { el, showTip, hideTip, nameNode, makeSpark, renderSwatches, renderWidthLegend, makeAreas, wireDialog, renderSources, renderTables, wireCsv } from './ui.js';
 import { createMorph } from './morph.js';
 
@@ -46,20 +46,36 @@ function flowsFC(space) {
     type: 'FeatureCollection',
     features: D.order.map((fid) => {
       const f = D.F[fid];
-      return { type: 'Feature', id: fid, properties: { fid, people: f.people, t0: f.t0, t1: f.t1 },
+      return { type: 'Feature', id: fid, properties: { fid, people: f.people, t0: f.t0, t1: f.t1, s: f.startAt, e: f.fullAt },
         geometry: { type: 'LineString', coordinates: space === 'time' ? f.ts : f.coords } };
     }),
   };
 }
+// Roads part-way driven at time T: one front per traveller ahead of the others.
 function partialFC() {
   const T = state.T, feats = [];
   if (T < state.max) {
     for (const fid of D.order) {
       const f = D.F[fid];
-      if (T < f.t0 || T >= f.t1) continue;
-      const c = partialCoords(f, T, state.space);
+      if (T <= f.startAt || T >= f.fullAt) continue;
+      const c = drawnCoords(f, T, state.space);
       if (!c || c.length < 2) continue;
-      feats.push({ type: 'Feature', id: fid, properties: { fid, people: f.people, t0: f.t0, t1: f.t1 }, geometry: { type: 'LineString', coordinates: c } });
+      feats.push({ type: 'Feature', id: fid, properties: { fid, people: Math.max(1, passedAt(f, T)), t0: f.t0, t1: f.t1 }, geometry: { type: 'LineString', coordinates: c } });
+    }
+  }
+  return { type: 'FeatureCollection', features: feats };
+}
+// One dot per inhabited village, still on its way at time T.
+function travellersFC() {
+  const T = state.T, feats = [];
+  if (T < state.max) {
+    const selSid = state.sel?.type === 'settlement' ? state.sel.sid : -1;
+    const dim = !!state.sel && state.sel.type !== 'settlement';
+    for (const s of D.travellers) {
+      const p = travellerAt(D.F, s, T, state.space);
+      if (!p) continue;
+      const sel = s.sid === selSid ? 1 : 0;
+      feats.push({ type: 'Feature', properties: { sid: s.sid, sel, dim: selSid >= 0 ? (sel ? 0 : 1) : (dim ? 1 : 0) }, geometry: { type: 'Point', coordinates: p } });
     }
   }
   return { type: 'FeatureCollection', features: feats };
@@ -84,10 +100,13 @@ function ringsFC() {
   for (const l of D.links) feats.push({ type: 'Feature', properties: { m: 0, kind: 'link' }, geometry: { type: 'LineString', coordinates: l.coords } });
   return { type: 'FeatureCollection', features: feats };
 }
+// A road is drawn unless its feature-state says otherwise (so the full network needs no state).
+const DRAWN = ['!=', ['feature-state', 'drawn'], false];
 // ---------- style ----------
 function buildStyle(raw) {
   const lineLayout = { 'line-cap': 'round', 'line-join': 'round' };
-  const flowPaint = { 'line-color': colorExpr(), 'line-width': widthExpr(), 'line-opacity': 1 };
+  const flowPaint = { 'line-color': colorExpr(), 'line-width': widthExpr(0, PASSED), 'line-opacity': ['case', DRAWN, 1, 0] };
+  const partPaint = { 'line-color': colorExpr(), 'line-width': widthExpr(), 'line-opacity': 1 };
   const fade = { duration: 500 };
   return {
     version: 8,
@@ -100,6 +119,7 @@ function buildStyle(raw) {
       rings: { type: 'geojson', data: ringsFC() },
       flows: { type: 'geojson', data: flowsFC('geo') },
       part: { type: 'geojson', data: empty },
+      trav: { type: 'geojson', data: empty },
       sett: { type: 'geojson', data: settFC('geo') },
       selpt: { type: 'geojson', data: empty },
     },
@@ -121,18 +141,24 @@ function buildStyle(raw) {
         'line-color': '#cdc3b2', 'line-width': 0.8, 'line-opacity': 0, 'line-opacity-transition': fade } },
       // ink casing under the hovered road
       { id: 'flows-hover', type: 'line', source: 'flows', layout: lineLayout, paint: {
-        'line-color': INK, 'line-width': widthExpr(2.4),
-        'line-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 1, 0],
+        'line-color': INK, 'line-width': widthExpr(2.4, PASSED),
+        'line-opacity': ['case', ['all', ['boolean', ['feature-state', 'hover'], false], DRAWN], 1, 0],
       } },
       { id: 'flows', type: 'line', source: 'flows', layout: lineLayout, paint: flowPaint },
-      { id: 'flows-part', type: 'line', source: 'part', layout: lineLayout, paint: flowPaint },
-      { id: 'hl-ghost', type: 'line', source: 'flows', layout: { visibility: 'none' }, paint: { 'line-color': '#6f6458', 'line-width': 1.2, 'line-dasharray': [2, 2], 'line-opacity': 1 } },
-      { id: 'hl-case', type: 'line', source: 'flows', layout: { ...lineLayout, visibility: 'none' }, paint: { 'line-color': PAPER, 'line-width': widthExpr(2), 'line-opacity': 1 } },
+      { id: 'flows-part', type: 'line', source: 'part', layout: lineLayout, paint: partPaint },
+      { id: 'hl-ghost', type: 'line', source: 'flows', layout: { visibility: 'none' }, paint: { 'line-color': '#6f6458', 'line-width': 1.2, 'line-dasharray': [2, 2], 'line-opacity': ['case', DRAWN, 0, 1] } },
+      { id: 'hl-case', type: 'line', source: 'flows', layout: { ...lineLayout, visibility: 'none' }, paint: { 'line-color': PAPER, 'line-width': widthExpr(2, PASSED), 'line-opacity': ['case', DRAWN, 1, 0] } },
       { id: 'hl', type: 'line', source: 'flows', layout: { ...lineLayout, visibility: 'none' }, paint: flowPaint },
       { id: 'sett-dots', type: 'circle', source: 'sett', paint: {
         'circle-radius': ['interpolate', ['linear'], ['zoom'], ...[[7, 0.9], [8.3, 1.15], [10, 2], [13, 3.5]].flatMap(([z, r]) => [z, ['+', r, ['case', ['boolean', ['feature-state', 'hover'], false], 2, 0]]])],
         'circle-color': INK, 'circle-opacity': 0.9,
         'circle-stroke-color': LAND, 'circle-stroke-width': 0.6, 'circle-stroke-opacity': 0.9,
+      } },
+      // travellers: one uniform dot per village still on the road, ink with a paper ring
+      { id: 'trav-dots', type: 'circle', source: 'trav', paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], ...[[6, 2.2], [8, 2.9], [10, 3.7], [13, 5]].flatMap(([z, r]) => [z, ['case', ['==', ['get', 'sel'], 1], r * 1.9, r]])],
+        'circle-color': INK, 'circle-stroke-color': PAPER, 'circle-stroke-width': ['case', ['==', ['get', 'sel'], 1], 2, 1],
+        'circle-opacity': ['case', ['==', ['get', 'dim'], 1], 0.3, 0.95], 'circle-stroke-opacity': ['case', ['==', ['get', 'dim'], 1], 0.3, 1],
       } },
       { id: 'sel-ring', type: 'circle', source: 'selpt', paint: { 'circle-radius': 6.5, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': INK, 'circle-stroke-width': 1.6, 'circle-stroke-opacity': 1 } },
       { id: 'flows-hit', type: 'line', source: 'flows', layout: lineLayout, paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': widthExpr(12) } },
@@ -150,21 +176,21 @@ function counterHTML(T) {
     c.append('All roads shown. ', el('b', null, `${pct(n30 / D.total)}`), ' of people live within ', el('b', null, '30 min'), '.');
     return `All roads shown. ${pct(n30 / D.total)} of people live within 30 minutes of a hospital.`;
   }
-  const k = Math.floor(T), n = reachedAt(D, k);
-  // The long tail: say plainly who is still to be reached when it is one village.
-  const left = D.S.filter((s) => s.population > 0 && s.minutes > k);
+  const k = Math.floor(T), n = reachedAt(D, T);
+  // the long tail: say plainly who is still on the road when it is one village
+  const left = D.travellers.filter((s) => s.M > T);
   if (left.length === 0) {
-    const far = Math.round(D.reach.mins[D.reach.mins.length - 1]);
-    c.append(el('b', null, 'Everyone'), ': ', el('b', null, fmt(D.total)), ` people within ${far} min`);
-    return `Everyone: ${fmt(D.total)} people live within ${far} minutes of a hospital.`;
+    const last = Math.round(D.travellers.reduce((m, s) => Math.max(m, s.M), 0));
+    c.append(el('b', null, 'Everyone has arrived'), ': ', el('b', null, fmt(D.total)), ` people, the last after ${last} min`);
+    return `Everyone has arrived: ${fmt(D.total)} people, the last after ${last} minutes.`;
   }
   if (left.length === 1) {
     const s = left[0];
-    c.append(el('b', null, 'Everyone'), ` except the ${fmt(s.population)} people of ${s.name_latin}, ${mins(s.minutes)} min away`);
-    return `Everyone except the ${fmt(s.population)} people of ${s.name_latin}, ${mins(s.minutes)} minutes away.`;
+    c.append('Only the ', el('b', null, `${fmt(s.population)} people of ${s.name_latin}`), ' are still on the road');
+    return `Only the ${fmt(s.population)} people of ${s.name_latin} are still on the road, ${k} minutes after setting off.`;
   }
-  c.append(el('b', null, fmt(n)), ' people (', el('b', null, pct(n / D.total)), ') within ', el('b', null, `${k} min`));
-  return `${fmt(n)} people, ${pct(n / D.total)}, live within ${k} minutes of a hospital.`;
+  c.append(el('b', null, fmt(n)), ' people (', el('b', null, pct(n / D.total)), ') have reached a hospital after ', el('b', null, `${k} min`));
+  return `${fmt(n)} people, ${pct(n / D.total)}, have reached a hospital after ${k} minutes.`;
 }
 
 let pending = false;
@@ -177,12 +203,16 @@ function setT(T, { fromSlider = false, keepDefault = false } = {}) {
 function applyT() {
   pending = false;
   const T = state.T;
-  const full = ['<=', ['get', 't1'], T];
-  for (const id of ['flows', 'flows-hover', 'flows-hit']) map.setFilter(id, full);
-  map.setFilter('sett-dots', ['<=', ['get', 'minutes'], T]);
-  map.setFilter('sett-hit', ['<=', ['get', 'minutes'], T]);
-  updateHlFilter();
+  // roads already driven end to end by someone: shown through feature-state (cheap, no
+  // re-tiling); the invisible hit layer is filtered, but only a few times a second while playing
+  updatePassed(T);
+  const now = performance.now();
+  if (!state.playing || now - lastHitFilter > 250 || T >= state.max) {
+    map.setFilter('flows-hit', ['<=', ['get', 'e'], T]);
+    lastHitFilter = now;
+  }
   map.getSource('part').setData(partialFC());
+  map.getSource('trav').setData(travellersFC());
   const text = counterHTML(T);
   $('slider').setAttribute('aria-valuetext', text);
   spark.set(T);
@@ -191,6 +221,29 @@ function applyT() {
   if (state.sel?.type === 'settlement') {
     const note = $('sel-body').querySelector('.note');
     if (note) note.hidden = T >= D.S[state.sel.sid].minutes;
+  }
+}
+// Each road swells as travellers pass: its width shows the people who have driven it so far,
+// and it is shown once someone has driven it end to end (the part-way fronts are drawn separately).
+let passedShown = null, drawnShown = null, lastHitFilter = 0;
+function updatePassed(T) {
+  if (T >= state.max) {
+    if (passedShown) {
+      const hov = state.hoverFid;
+      map.removeFeatureState({ source: 'flows' });
+      if (hov != null) map.setFeatureState({ source: 'flows', id: hov }, { hover: true });
+      passedShown = null; drawnShown = null;
+    }
+    return;
+  }
+  if (!passedShown) { passedShown = new Float64Array(D.F.length).fill(-1); drawnShown = new Int8Array(D.F.length).fill(-1); }
+  for (const f of D.F) {
+    const d = T >= f.fullAt ? 1 : 0;
+    const n = d ? passedAt(f, T) : passedShown[f.fid];
+    if (d !== drawnShown[f.fid] || n !== passedShown[f.fid]) {
+      drawnShown[f.fid] = d; passedShown[f.fid] = n;
+      map.setFeatureState({ source: 'flows', id: f.fid }, d ? { drawn: true, passed: Math.max(1, n) } : { drawn: false });
+    }
   }
 }
 function announce() {
@@ -203,7 +256,7 @@ function updatePlayButton() {
   if (btn.dataset.state === st) return;
   btn.dataset.state = st;
   $('play-label').textContent = st === 'pause' ? 'Pause' : st === 'replay' ? 'Replay' : 'Play';
-  btn.setAttribute('aria-label', st === 'pause' ? 'Pause' : st === 'replay' ? 'Replay: watch the roads fill in again from the hospitals' : 'Play: watch the roads fill in from the hospitals');
+  btn.setAttribute('aria-label', st === 'pause' ? 'Pause' : st === 'replay' ? 'Replay: watch everyone drive to the hospital again' : 'Play: watch everyone drive to the hospital');
 }
 function stopLoops() {
   cancelAnimationFrame(state.raf); clearTimeout(state.timer);
@@ -228,13 +281,14 @@ function play() {
     state.timer = setTimeout(step, 900);
     return;
   }
-  // 0-60 minutes in about 9 s, the sparse 60-102 in about 3 s
+  // busy opening slowly, the middle briskly, the long tail without a wait:
+  // 0-15 min in about 6 s, 15-60 in about 6 s, 60 to the end in about 4 s
   let last = performance.now();
   const tick = (now) => {
     if (!state.playing) return;
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
-    const speed = state.T < 60 ? 60 / 9 : (state.max - 60) / 3;
+    const speed = state.T < 15 ? 15 / 6 : state.T < 60 ? 45 / 6 : (state.max - 60) / 4;
     const next = state.T + dt * speed;
     if (next >= state.max) { setT(state.max); pause(); return; }
     setT(next);
@@ -245,6 +299,7 @@ function play() {
 function pause() {
   state.playing = false;
   stopLoops();
+  if (map) map.setFilter('flows-hit', ['<=', ['get', 'e'], state.T]);
   updatePlayButton();
   announce();
 }
@@ -252,13 +307,12 @@ function pause() {
 // ---------- selection ----------
 function updateHlFilter() {
   if (!state.sel) return;
+  // the selected roads; whether each is driven yet comes from its feature-state
   const ids = ['in', ['get', 'fid'], ['literal', [...state.sel.fids]]];
-  map.setFilter('hl', ['all', ids, ['<=', ['get', 't1'], state.T]]);
-  map.setFilter('hl-case', ['all', ids, ['<=', ['get', 't1'], state.T]]);
-  map.setFilter('hl-ghost', ['all', ids, ['>', ['get', 't1'], state.T]]);
+  for (const id of ['hl', 'hl-case', 'hl-ghost']) map.setFilter(id, ids);
 }
 function setDim(on) {
-  map.setPaintProperty('flows', 'line-opacity', on ? 0.25 : 1);
+  map.setPaintProperty('flows', 'line-opacity', ['case', DRAWN, on ? 0.25 : 1, 0]);
   map.setPaintProperty('flows-part', 'line-opacity', on ? 0.25 : 1);
   map.setPaintProperty('sett-dots', 'circle-opacity', on ? 0.35 : 0.9);
   for (const id of ['hl', 'hl-case', 'hl-ghost']) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
@@ -266,6 +320,7 @@ function setDim(on) {
 function setSelPoint(s) {
   map.getSource('selpt').setData(s ? { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: state.space === 'time' ? s.ts : s.geo } } : empty);
 }
+function refreshTravellers() { if (map.getSource('trav')) map.getSource('trav').setData(travellersFC()); }
 function showCard(nodes) {
   $('sel-body').replaceChildren(...nodes);
   $('selection').hidden = false;
@@ -276,12 +331,12 @@ function selectSettlement(sid, { fly = false } = {}) {
   if (!s || s.startFid < 0) return;
   const fids = routeFrom(D.F, s.startFid);
   state.sel = { type: 'settlement', sid, fids: new Set(fids) };
-  updateHlFilter(); setDim(true); setSelPoint(s);
+  updateHlFilter(); setDim(true); setSelPoint(s); refreshTravellers();
   const km = routeLengthKm(D.F, fids);
   const p1 = el('p');
   p1.append(el('strong', null, `${mins(s.minutes)} minutes' drive`), ` (${Math.round(km)} km) to ${s.hospital} hospital.`);
   const p2 = el('p', null, `${fmt(s.population)} ${s.population === 1 ? 'person' : 'people'} · ${s.municipality_latin} municipality, ${s.unit} regional unit`);
-  const note = el('p', 'note', `Shown dashed until the time reaches ${mins(s.minutes)} minutes.`);
+  const note = el('p', 'note', `Its drive is dashed until its driver has covered it; the driver arrives after ${mins(s.minutes)} minutes.`);
   note.hidden = state.T >= s.minutes;
   showCard([nameNode(s.name_latin, s.name, 's-name'), p1, p2, note]);
   if (fly) {
@@ -295,7 +350,7 @@ function selectLine(fid) {
   const fids = catchmentOf(D.F, fid);
   const set = new Set(fids);
   state.sel = { type: 'line', fid, fids: set };
-  updateHlFilter(); setDim(true); setSelPoint(null);
+  updateHlFilter(); setDim(true); setSelPoint(null); refreshTravellers();
   const n = D.S.filter((s) => s.population > 0 && s.startFid >= 0 && set.has(s.startFid)).length;
   const ppl = `${fmt(f.people)} ${f.people === 1 ? 'person' : 'people'}`;
   const p1 = el('p');
@@ -312,7 +367,7 @@ function selectHospital(label) {
   const h = D.hosp.get(label);
   const fids = D.F.filter((f) => f.hospital === label).map((f) => f.fid);
   state.sel = { type: 'hospital', label, fids: new Set(fids) };
-  updateHlFilter(); setDim(true); setSelPoint(null);
+  updateHlFilter(); setDim(true); setSelPoint(null); refreshTravellers();
   const p1 = el('p');
   p1.append('Nearest hospital for ', el('strong', null, `${fmt(h.residents)} people`), ` in ${h.settlements} villages and towns. Average drive: `, el('strong', null, `${mins(h.mean_minutes)} minutes`), '.');
   showCard([nameNode(`${label} hospital`, h.name, 's-name'), p1]);
@@ -320,7 +375,7 @@ function selectHospital(label) {
 function clearSelection() {
   if (!state.sel) return;
   state.sel = null;
-  setDim(false); setSelPoint(null);
+  setDim(false); setSelPoint(null); refreshTravellers();
   $('selection').hidden = true;
 }
 
@@ -634,6 +689,7 @@ function swapSources(space) {
   map.getSource('flows').setData(flowsFC(space));
   map.getSource('sett').setData(settFC(space));
   map.getSource('part').setData(partialFC());
+  map.getSource('trav').setData(travellersFC());
   if (state.sel?.type === 'settlement') setSelPoint(D.S[state.sel.sid]);
 }
 // On the time map, labels that land on a hospital's name give way to it: story villages
@@ -683,10 +739,10 @@ function switchSpace(space) {
   const T = state.T, sel = state.sel?.fids, items = [];
   for (const fid of D.order) {
     const f = D.F[fid];
-    if (T < f.t0) continue;
-    const a = partialCoords(f, T, from), b = partialCoords(f, T, space);
+    if (T < f.startAt) continue;
+    const a = drawnCoords(f, T, from), b = drawnCoords(f, T, space);
     if (!a || !b || a.length !== b.length) continue;
-    items.push({ from: a, to: b, people: f.people, color: colorAt((f.t0 + f.t1) / 2), alpha: sel && !sel.has(fid) ? 0.25 : 1 });
+    items.push({ from: a, to: b, people: T >= state.max ? f.people : Math.max(1, passedAt(f, T)), color: colorAt((f.t0 + f.t1) / 2), alpha: sel && !sel.has(fid) ? 0.25 : 1 });
   }
   // The 30- and 60-minute lines exist only in the move: on the way to the time map they
   // fade in as irregular outlines and settle onto the rings; on the way back they leave
@@ -695,15 +751,29 @@ function switchSpace(space) {
     items.unshift({ from: from === 'time' ? l.ts : l.coords, to: space === 'time' ? l.ts : l.coords, people: 0, color: ISO_INK,
       alpha: 0.9, width: 1, dash: l.minutes === 60 ? [3, 2.5] : null, fade: space === 'time' ? 'in' : 'out' });
   }
-  const dots = D.S.filter((s) => s.population > 0 && s.minutes <= T).map((s) => ({ from: from === 'time' ? s.ts : s.geo, to: space === 'time' ? s.ts : s.geo }));
-  const hide = [['flows', 'line-opacity'], ['flows-part', 'line-opacity'], ['hl', 'line-opacity'], ['hl-case', 'line-opacity'], ['hl-ghost', 'line-opacity'], ['sett-dots', 'circle-opacity'], ['sett-dots', 'circle-stroke-opacity'], ['sel-ring', 'circle-stroke-opacity']];
+  const dots = D.S.filter((s) => s.population > 0).map((s) => ({ from: from === 'time' ? s.ts : s.geo, to: space === 'time' ? s.ts : s.geo }));
+  // travellers still on the road ride along, slightly larger
+  if (T < state.max) {
+    for (const s of D.travellers) {
+      const a = travellerAt(D.F, s, T, from), b = travellerAt(D.F, s, T, space);
+      if (a && b) dots.push({ from: a, to: b, big: true });
+    }
+  }
+  // layers with plain opacities are faded to 0; layers whose opacity depends on feature-state
+  // are hidden by visibility instead (swapping their expression for a constant mid-flight
+  // confuses MapLibre's paint buffers)
+  const hide = [['flows-part', 'line-opacity'], ['sett-dots', 'circle-opacity'], ['sett-dots', 'circle-stroke-opacity'], ['sel-ring', 'circle-stroke-opacity']];
   const saved = hide.map(([l, p]) => map.getPaintProperty(l, p));
   hide.forEach(([l, p]) => map.setPaintProperty(l, p, 0));
+  const hideVis = ['flows', 'hl', 'hl-case', 'hl-ghost', 'trav-dots'];
+  const savedVis = hideVis.map((l) => map.getLayoutProperty(l, 'visibility') ?? 'visible');
+  hideVis.forEach((l) => map.setLayoutProperty(l, 'visibility', 'none'));
   state.space = space;
   let dataReady = false, animDone = false;
   const finish = () => {
     if (!dataReady || !animDone) return;
     hide.forEach(([l, p], i) => map.setPaintProperty(l, p, saved[i] ?? 1));
+    hideVis.forEach((l, i) => map.setLayoutProperty(l, 'visibility', l.startsWith('hl') ? (state.sel ? 'visible' : 'none') : savedVis[i]));
     for (const v of movers) v.m.setLngLat(space === 'time' ? v.ts : v.geo);
     requestAnimationFrame(declutter);
     map.once('render', () => requestAnimationFrame(() => { morph.api.hide(); state.morphing = false; }));
@@ -876,6 +946,7 @@ async function boot() {
     return;
   }
   D = prepare(raw, { tall: phone.matches });
+  prepareJourneys(D);
   lakesFC = raw.lakes;
   state.max = Math.ceil(D.summary.slider_max);
   state.T = state.max;
