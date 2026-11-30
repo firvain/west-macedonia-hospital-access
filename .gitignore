@@ -11,3 +11,7 @@ data/raw/
 data/processed/roads.npz
 data/processed/*.tif
 data/processed/admin.geojson
+
+# health-facility inventory: kept locally, not published (source reuse terms unclear)
+data/processed/health_facilities_inventory.*
+scripts/08_health_facilities_inventory.py

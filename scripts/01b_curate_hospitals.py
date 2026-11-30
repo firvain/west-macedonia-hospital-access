@@ -7,6 +7,9 @@ import json
 from pathlib import Path
 
 P = Path(__file__).resolve().parents[1] / "data/processed"
+# Project decision: only hospitals inside Western Macedonia count as destinations.
+IN_REGION_ONLY = True
+
 KEEP = {
     # inside Western Macedonia
     "node/1759913837": ("Grevena", True),
@@ -32,8 +35,9 @@ for f in feats:
     k = f["properties"]["osm"]
     if k in KEEP:
         f["properties"]["label"], f["properties"]["in_region"] = KEEP[k]
-        out.append(f)
-assert len(out) == len(KEEP), (len(out), len(KEEP))
+        if f["properties"]["in_region"] or not IN_REGION_ONLY:
+            out.append(f)
+assert len(out) == sum(1 for v in KEEP.values() if v[1] or not IN_REGION_ONLY)
 (P / "hospitals_curated.geojson").write_text(
     json.dumps({"type": "FeatureCollection", "features": out}, ensure_ascii=False))
 print(len(out), "hospitals kept")

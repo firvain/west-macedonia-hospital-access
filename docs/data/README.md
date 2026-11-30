@@ -12,16 +12,16 @@ modelled estimates, not measured journey times.
 
 | file | size | features | geometry |
 |---|---:|---:|---|
-| `flows.geojson` | 1.00 MB | 2878 | LineString |
+| `flows.geojson` | 0.98 MB | 2830 | LineString |
 | `settlements.geojson` | 0.17 MB | 555 | Point |
-| `hospitals.geojson` | 4.4 kB | 15 | Point |
+| `hospitals.geojson` | 1.5 kB | 5 | Point |
 | `region.geojson` | 36.4 kB | 1 | (Multi)Polygon |
 | `units.geojson` | 86.1 kB | 4 | (Multi)Polygon |
 | `lakes.geojson` | 44.4 kB | 19 | (Multi)Polygon |
 | `isochrones.geojson` | 0.96 MB | 6 | (Multi)Polygon |
 | `summary.json` | 2.7 kB | - | - |
 
-Total for the folder: 2.31 MB uncompressed (GitHub Pages serves gzip; expect
+Total for the folder: 2.29 MB uncompressed (GitHub Pages serves gzip; expect
 roughly a quarter of that over the wire).
 
 ## flows.geojson: the merged route tree ("roads to the hospital")
@@ -75,7 +75,7 @@ hospitals):
 of each route is the hospital's `node` coordinate in hospitals.geojson (use that, not the
 building point, as the origin for bearings so that `m == 0` maps to the origin).
 
-Line width: `people` ranges from 1 to 79,236; use a square-root or log scale.
+Line width: `people` ranges from 1 to 79,748; use a square-root or log scale.
 Summing `people` over features whose last coordinate is a hospital node gives that
 hospital's `residents`.
 
@@ -102,7 +102,7 @@ are institutions or sites rather than villages (e.g. `Ζ.Ε.Π.` near Kozani, 65
 
 ## hospitals.geojson
 
-15 general hospitals (`Point`, the hospital building), 5 in the region and the rest in
+5 general hospitals (`Point`, the hospital building), 5 in the region and the rest in
 neighbouring regions (they matter for border settlements).
 
 | property | type | units | meaning |
@@ -188,9 +188,9 @@ Note the isochrone bands (6, to 90+) differ from the settlement `band` (5, to 60
   final -n (`Amyntaion`), unlike everyday usage (`Amyntaio`).
 - Draw order suggestion: isochrones, lakes, units/region outline, flows (thin under
   thick: sort by `people` ascending at render time), settlements, hospitals.
-- Some routes leave the region (Trikala 85, Edessa 123, Katerini 57, Veria 455 residents); flows extend
+- Some routes leave the region ( residents); flows extend
   beyond region.geojson, so do not clip them to it. Hospitals with `residents == 0`
-  (Larissa (University), Larissa (General), Ioannina (University), Ioannina (Chatzikosta), Naousa, Giannitsa) serve nobody in the region; consider drawing them muted or hiding them.
+  () serve nobody in the region; consider drawing them muted or hiding them.
 - `t0` of the first feature on each route is `0.0` at the hospital node; the 1 dp rounding
   means a few features have `t1 - t0` of up to 2.1 although the target is 2.0.
 - `t0`/`t1`/`m` are rounded to 0.1 min; consecutive features share the rounded value at

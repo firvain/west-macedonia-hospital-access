@@ -9,14 +9,14 @@ Every resident's fastest route to their nearest hospital is drawn and merged int
 Headline figures (2021 census population, model estimates):
 
 - 91% of the region's 254,595 residents live within 30 minutes of a hospital.
-- About 23,800 residents are further than 30 minutes, and about 1,700 are more than an hour away.
+- About 23,900 residents are further than 30 minutes, and about 1,700 are more than an hour away.
 - Grevena is the worst-served regional unit: 29% of its residents are beyond 30 minutes.
 
 ## How the times are calculated
 
 1. Drivable roads are taken from OpenStreetMap, including tracks.
 2. Each road segment gets a speed from its road class or posted limit, reduced for bends and gradient (measured over 400 m stretches, using the Copernicus elevation model). Unpaved roads are capped at 25 km/h.
-3. A shortest-path search from 15 general hospitals (five in the region, ten in neighbouring regions) gives every road point its time to the nearest hospital.
+3. A shortest-path search from the five general hospitals inside the region (Kozani, Ptolemaida, Grevena, Kastoria, Florina) gives every road point its time to the nearest hospital.
 4. The last stretch from a settlement to the road is walked at 5 km/h.
 
 The bend and gradient reductions are empirical rules, not calibrated physical laws.
@@ -25,7 +25,7 @@ The bend and gradient reductions are empirical rules, not calibrated physical la
 
 - Model estimates, not measured journey times.
 - No traffic, weather or winter road closures, and no delays at junctions.
-- Greek hospitals only. Hospitals across the border in Albania and North Macedonia are not counted.
+- Only the five hospitals inside Western Macedonia are counted. Hospitals in neighbouring Greek regions, and across the border in Albania and North Macedonia, are not, even where they are closer. This affects 12 settlements and 720 residents on the eastern and southern edges, mostly by about one minute.
 - Health centres and other primary care are not included; "hospital" means a general hospital with an emergency department.
 
 ## Validation
