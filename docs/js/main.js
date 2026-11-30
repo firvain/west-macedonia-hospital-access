@@ -660,14 +660,16 @@ function writeHeadline() {
   const total = D.total;
   const within30 = reachedAt(D, 30);
   const beyond = (t) => total - reachedAt(D, t);
-  const inTen = Math.round((within30 / total) * 10);
-  const b30 = roundNice(beyond(30)), b35 = roundNice(beyond(35)), b25 = roundNice(beyond(25)), b60 = roundNice(beyond(60));
+  const near10 = Math.round((reachedAt(D, 15) / total) * 10);
+  const b30 = roundNice(beyond(30)), b60 = roundNice(beyond(60));
+  const g = D.areas.find((a) => a.area === 'Grevena');
+  const g10 = Math.round((g.beyond(30) / g.people) * 10);
   const make = (root) => {
     const b = (t) => el('b', null, t);
     root.replaceChildren(
-      'About ', b(`${inTen} in 10`), ' people live within half an hour of a hospital. Roughly ', b(fmt(b30)),
-      ` live further away (between ${fmt(b35)} and ${fmt(b25)}, depending on whether the line is drawn at 35 or 25 minutes), and about `,
-      b(fmt(b60)), ' live more than an hour away.',
+      'Most people here live close to a hospital: about ', b(`${near10} in 10`), ' are within a 15-minute drive. But about ',
+      b(fmt(b30)), ' people live more than half an hour away, and ', b(fmt(b60)),
+      ` of them more than an hour. The Grevena area is the worst off: ${g10} in 10 people there are more than half an hour from a hospital.`,
     );
   };
   make($('headline'));
