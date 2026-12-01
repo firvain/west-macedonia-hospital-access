@@ -105,7 +105,7 @@ export function renderWidthLegend(container, zoom, peopleMax, hospital, force = 
     svg.append(sv('text', { x: x1 + 12, y: r.cy + 4 }, label));
   }
   container.replaceChildren(svg);
-  if (capped) container.append(el('p', 'wl-note', 'The widest roads are drawn wider on the map at this zoom.'));
+  if (capped) container.append(el('p', 'wl-note', 'At this zoom, the widest roads look thicker on the map than they do here.'));
 }
 
 // ---------- by regional unit ----------
