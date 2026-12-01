@@ -1,9 +1,9 @@
 // Roads to the nearest hospital: map wiring.
 import * as maplibregl from '../vendor/maplibre-gl/maplibre-gl.mjs';
-import { loadCore, prepare, layoutTimeMap, ARRANGEMENTS, pxPerKmAt, reachedAt, routeFrom, catchmentOf, routeLengthKm, prepareJourneys, drawnCoords, travellerAt, passedAt, arc, toKm, fromKm } from './data.js?v=20261201h';
-import { PASSED, PEOPLE_REF, widthExpr, colorExpr, colorAt, fmt, pct, mins, minRange } from './scales.js?v=20261201h';
-import { el, greekSpan, showTip, hideTip, tipShown, nameNode, makeSpark, renderSwatches, renderWidthLegend, makeAreas, wireDialog, renderSources, renderTables, wireCsv } from './ui.js?v=20261201h';
-import { createMorph } from './morph.js?v=20261201h';
+import { loadCore, prepare, layoutTimeMap, ARRANGEMENTS, pxPerKmAt, reachedAt, routeFrom, catchmentOf, routeLengthKm, prepareJourneys, drawnCoords, travellerAt, passedAt, arc, toKm, fromKm } from './data.js?v=20261201i';
+import { PASSED, PEOPLE_REF, widthExpr, colorExpr, colorAt, fmt, pct, mins, minRange } from './scales.js?v=20261201i';
+import { el, greekSpan, showTip, hideTip, tipShown, nameNode, makeSpark, renderSwatches, renderWidthLegend, makeAreas, wireDialog, renderSources, renderTables, wireCsv } from './ui.js?v=20261201i';
+import { createMorph } from './morph.js?v=20261201i';
 
 const $ = (id) => document.getElementById(id);
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -774,11 +774,11 @@ function buildTimeMarkers() {
   }
   captionTexts();
 }
-// the second line: "76% within 15 min · 92% within 30" (the number of people is on the hospital's card)
+// the second line: "79,748 people · 76% within 15 min", or on small screens "76% within 15 min"
 function captionTexts(short = phone.matches) {
   for (const [l, c] of capEls) {
     const h = D.hosp.get(l);
-    c.st.textContent = `${h.w15}% within 15 min · ${h.w30}% within 30`;
+    c.st.textContent = short ? `${h.w15}% within 15 min` : `${fmt(h.residents)} people · ${h.w15}% within 15 min`;
   }
 }
 function placeTimeMarkers(ppk) {

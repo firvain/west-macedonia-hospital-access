@@ -1,6 +1,6 @@
 // Page furniture: tooltip, slider curve, keys, the by-regional-unit block, tables, CSV, dialogs.
-import { BANDS, fmt, pct, mins, widthAt, roundNice } from './scales.js?v=20261201h';
-import { AREA_ORDER, reachedAt } from './data.js?v=20261201h';
+import { BANDS, fmt, pct, mins, widthAt, roundNice } from './scales.js?v=20261201i';
+import { AREA_ORDER, reachedAt } from './data.js?v=20261201i';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
 export function el(tag, cls, text) {
