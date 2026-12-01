@@ -98,10 +98,10 @@ export function renderWidthLegend(container, zoom, peopleMax, hospital, force = 
     return row;
   });
   const svg = sv('svg', { viewBox: `0 0 ${W} ${yy}`, role: 'img',
-    'aria-label': `Road width shows how many people depend on the road to reach a hospital: from a thin line for 100 people to ${fmt(peopleMax)} people on the main road into ${hospital}.` });
+    'aria-label': `Road width shows how many people depend on the road to reach a hospital: from a thin line for 100 people to ${fmt(peopleMax)} people.` });
   for (const r of rows) {
     svg.append(sv('line', { x1: x0 + r.w / 2, x2: x1 - r.w / 2, y1: r.cy, y2: r.cy, stroke: '#5f554c', 'stroke-width': r.w.toFixed(2), 'stroke-linecap': 'round' }));
-    const label = r.p === peopleMax ? `${fmt(roundNice(peopleMax))} (main road into ${hospital})` : `${fmt(r.p)} people`;
+    const label = `${fmt(r.p === peopleMax ? roundNice(peopleMax) : r.p)} people`;   // a legend entry like the others, no place note
     svg.append(sv('text', { x: x1 + 12, y: r.cy + 4 }, label));
   }
   container.replaceChildren(svg);
