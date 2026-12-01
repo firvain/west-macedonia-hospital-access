@@ -1,9 +1,9 @@
 // Roads to the nearest hospital: map wiring.
 import * as maplibregl from '../vendor/maplibre-gl/maplibre-gl.mjs';
-import { loadCore, prepare, layoutTimeMap, ARRANGEMENTS, pxPerKmAt, reachedAt, routeFrom, catchmentOf, routeLengthKm, prepareJourneys, drawnCoords, travellerAt, passedAt, arc, toKm, fromKm } from './data.js?v=20261201j';
-import { PASSED, PEOPLE_REF, widthExpr, colorExpr, colorAt, fmt, pct, mins, minRange } from './scales.js?v=20261201j';
-import { el, greekSpan, showTip, hideTip, tipShown, nameNode, makeSpark, renderSwatches, renderWidthLegend, makeAreas, wireDialog, renderSources, renderTables, wireCsv } from './ui.js?v=20261201j';
-import { createMorph } from './morph.js?v=20261201j';
+import { loadCore, prepare, layoutTimeMap, ARRANGEMENTS, pxPerKmAt, reachedAt, routeFrom, catchmentOf, routeLengthKm, prepareJourneys, drawnCoords, travellerAt, passedAt, arc, toKm, fromKm } from './data.js?v=20261201k';
+import { PASSED, PEOPLE_REF, widthExpr, colorExpr, colorAt, fmt, pct, mins, minRange } from './scales.js?v=20261201k';
+import { el, greekSpan, showTip, hideTip, tipShown, nameNode, makeSpark, renderSwatches, renderWidthLegend, makeAreas, wireDialog, renderSources, renderTables, wireCsv } from './ui.js?v=20261201k';
+import { createMorph } from './morph.js?v=20261201k';
 
 const $ = (id) => document.getElementById(id);
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
