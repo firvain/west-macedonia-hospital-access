@@ -29,7 +29,7 @@
     <p class="deck">Every village's quickest drive to its nearest hospital, drawn as one road network. The thicker the road, the more people depend on it to reach a hospital; the darker, the further away.</p>
     <p class="phone-deck">Thicker = more people depend on it · darker = further away</p>
     <div class="phone-key" aria-hidden="true"><span>0 min</span><div class="phone-ramp"></div><span>60+</span></div>
-    <p class="counts" id="counts">Driving times are estimates for good conditions, with no traffic or snow: usually within 5 minutes, and within 10 minutes for nine villages in ten. Only general hospitals count, so a town with just a health centre still counts as far. Only the five hospitals in the region are included.</p>
+    <p class="counts" id="counts">For educational purposes only. Driving times are estimates for good conditions, with no traffic or snow, and have not been checked against real journeys. Only general hospitals count, so a town with just a health centre still counts as far. Only the five hospitals in the region are included.</p>
   </header>
 
   <nav class="tools" aria-label="Map tools">
@@ -151,40 +151,44 @@
         <button type="button" class="close" data-close aria-label="Close">×</button>
       </header>
       <div class="dialog-body prose">
-        <p>We worked out the quickest drive from each of the <span data-k="populated">534</span> inhabited places from the census (villages, towns and a few institutions such as monasteries) in Western Macedonia to its nearest hospital, then joined drives that share a road (an idea from moovel lab's <i>Roads to Rome</i>). The thicker the road, the more people depend on it to reach a hospital; the colour shows the minutes still to drive. The numbers are not traffic counts. They show how many people live along each road's way to the hospital, not how many drive it on a given day.</p>
-        <p>Press Play and every village sets off at the same moment. Each moving dot stands for one village's drive, not a car, an ambulance or a person; a road appears, and grows wider, as the drives from further out pass along it. It shows how long the drives are, not real or live traffic.</p>
+        <p class="edu"><strong>For educational purposes only.</strong> This is a personal mapping project. The times are estimates and have not been checked against real journeys. Do not rely on it to plan a journey or in an emergency: call 166 or 112.</p>
 
-        <h3>How it was worked out</h3>
+        <p>The map shows the quickest drive from each of the <span data-k="populated">534</span> inhabited places in Western Macedonia (villages, towns and a few institutions such as monasteries) to its nearest hospital. Drives that share a road are drawn as one line. The thicker the line, the more people depend on that road to reach a hospital; the darker, the further they still have to drive. These are not traffic counts.</p>
+        <p>Press Play and the map draws every drive at the same time. Each moving dot is one village's drive, not a car or an ambulance.</p>
+
+        <h3>How the times were worked out</h3>
         <ul>
-          <li>Each drive is the quickest car route on OpenStreetMap roads (data extracted on 29 November 2026) to the nearest of the five general hospitals in Western Macedonia: Kozani, Ptolemaida, Florina, Kastoria and Grevena.</li>
-          <li>Speeds depend on the type of road and drop on bends and steep slopes (slopes from Copernicus height data). Dirt roads: 25&nbsp;km/h at most.</li>
-          <li>The short stretch from a village to the nearest road is counted at walking pace (5&nbsp;km/h).</li>
-          <li>Each village or town counts with the number of people who lived there at the 2021 census.</li>
-          <li>For each hospital and area we give the drive within which half of its people live and the one within which 9 in 10 live, not an average: most people live in the hospital towns, a few minutes away, so an average would mix them with the long drives from the villages and describe neither.</li>
-          <li>On the time map each hospital sits at the centre of its own circle, all drawn to one scale (<span data-k="kmpm">0.55</span>&nbsp;km on the map for every minute of driving). Every village keeps its true direction from its hospital but is drawn as far out as its drive is long. The circles mark 30 and 60 minutes; a short dotted arc marks the longest drive. The five circles are moved apart so they do not overlap, so their positions only roughly follow the real map. Near Kastoria the road round the lake keeps about the same driving time while it changes direction, so on the time map it draws a ring around the town.</li>
+          <li>Each drive is the quickest car route on OpenStreetMap roads (as of 29 November 2026) to the nearest of five general hospitals: Kozani, Ptolemaida, Florina, Kastoria and Grevena.</li>
+          <li>The speed depends on the type of road and is lower on bends, steep slopes and dirt roads.</li>
+          <li>The stretch from a village to the nearest road is counted at walking pace.</li>
+          <li>People are counted where they lived at the 2021 census.</li>
         </ul>
 
-        <h3>What it does not show</h3>
+        <h3>What to keep in mind</h3>
         <ul>
-          <li>These are calculated drive times, not measured trips. They ignore traffic, weather, snow and winter road closures, and waiting at junctions. They are usually within 5 minutes, and within 10 minutes for nine villages in ten, so treat the 30-minute line as a guide, not a sharp border.</li>
-          <li>Only general hospitals count. A town with a health centre but no general hospital still counts as far.</li>
-          <li>Only the five hospitals in the region are counted. Hospitals in neighbouring regions, and across the border in Albania and North Macedonia, are not, even where they are closer. This affects 12 villages and 720 people on the eastern and southern edges, mostly by about a minute.</li>
-          <li>Each village is treated as one point; people in outlying houses may live further from the road.</li>
+          <li>The times assume good conditions: no traffic, snow or closed roads.</li>
+          <li>Only general hospitals count. A town with a health centre still counts as far.</li>
+          <li>Only the five hospitals in the region count, even where one in a neighbouring region or across the border is closer. This changes the result for 12 villages and 720 people, mostly by about a minute.</li>
+          <li>Each village is one point on the map. People in outlying houses may live further away.</li>
+          <li>For each hospital the map gives the drive within which half of its people live, and 9 in 10, because an average would hide the long drives from the villages.</li>
         </ul>
 
-        <h3>How good are the times?</h3>
+        <h3>How the times compare with others</h3>
         <ul>
-          <li>Against the estimates of the EU statistics office (Eurostat), ours are typically 1–2 minutes slower, and within 10 minutes in 9 places out of 10.</li>
-          <li>Against another free route planner (OSRM, the Open Source Routing Machine), ours are usually about 15% quicker.</li>
+          <li>The EU statistics office (Eurostat) publishes its own estimates. Ours are about the same on the whole: within 5 minutes of theirs for 85 in 100 places, and within 10 minutes for almost all.</li>
+          <li>Against OSRM, a free route planner, ours are about 15% quicker.</li>
         </ul>
+
+        <h3>The time map</h3>
+        <p>Each hospital sits at the centre of its own circle. Every village keeps its true direction from the hospital and is drawn as far out as its drive is long. The circles mark 30 and 60 minutes; the dotted arc marks the longest drive. The five circles are moved apart so they do not overlap, so they only roughly follow the real map. Near Kastoria the lakeside road shows as a ring, because every point on it is about the same drive from the hospital.</p>
 
         <h3>Sources and credits</h3>
         <ul id="sources">
-          <li>Roads, hospitals, borders and lakes: OpenStreetMap contributors (Open Database Licence).</li>
-          <li>Villages, towns and the number of people living in each: Hellenic Statistical Authority (ELSTAT), 2021 census.</li>
-          <li>Heights, used for slopes in the road speeds: Copernicus digital elevation model.</li>
+          <li>Roads, hospitals, borders and lakes: © OpenStreetMap contributors. Open Database License (ODbL) 1.0.</li>
+          <li>Villages, towns and the number of people living in each: Hellenic Statistical Authority (ELSTAT), 2021 Population-Housing Census. Free reuse with attribution. Data were processed by the author; ELSTAT bears no responsibility for the result.</li>
+          <li>Heights, used for slopes in the road speeds: Copernicus DEM GLO-90. Produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</li>
         </ul>
-        <p class="small">Map drawn with <a href="https://maplibre.org/">MapLibre</a> (BSD-3-Clause licence, <a href="vendor/maplibre-gl/LICENSE.txt">full text</a>). This page loads no outside map tiles or fonts and sets no cookies or trackers.<span id="prepared" hidden> Data prepared <span data-k="generated"></span>.</span></p>
+        <p class="small">Merging routes into one network is an idea from moovel lab's <i>Roads to Rome</i>. Map drawn with <a href="https://maplibre.org/">MapLibre</a> (BSD-3-Clause licence, <a href="vendor/maplibre-gl/LICENSE.txt">full text</a>). This page loads no outside map tiles or fonts and sets no cookies or trackers.<span id="prepared" hidden> Data prepared <span data-k="generated"></span>.</span></p>
       </div>
     </div>
   </dialog>

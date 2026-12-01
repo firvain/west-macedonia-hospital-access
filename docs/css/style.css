@@ -414,3 +414,6 @@ td .gr { color: var(--ink-2); }
   .hosp .sym, .swatches i, .phone-ramp i, .area-row .a-bar i, .knob, .k-dot, .k-trav, .k-hosp, .story .dot { forced-color-adjust: none; }
   .seg input:checked + span, .chip[aria-pressed="true"], .chip[aria-expanded="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
 }
+
+/* About: the educational-use notice */
+.prose .edu { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--rule, #cfc5b4); border-left: 3px solid var(--ink, #2b2420); background: rgba(43, 36, 32, .04); border-radius: 4px; }

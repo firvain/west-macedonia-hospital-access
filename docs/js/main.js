@@ -1527,7 +1527,8 @@ async function boot() {
   state.T = state.max;
 
   document.querySelector('[data-k="populated"]').textContent = String(D.S.filter((s) => s.population > 0).length);
-  document.querySelector('[data-k="kmpm"]').textContent = D.kmPerMin.toFixed(2);
+  const kmpm = document.querySelector('[data-k="kmpm"]');
+  if (kmpm) kmpm.textContent = D.kmPerMin.toFixed(2);
   if (D.summary.generated) { document.querySelector('[data-k="generated"]').textContent = D.summary.generated; $('prepared').hidden = false; }
   if (D.summary.sources?.length) renderSources($('sources'), D.summary.sources);
   renderSwatches($('swatches'), document.querySelector('.phone-ramp'));
