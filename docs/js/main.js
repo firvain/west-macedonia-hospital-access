@@ -1,9 +1,9 @@
 // Roads to the nearest hospital: map wiring.
 import * as maplibregl from '../vendor/maplibre-gl/maplibre-gl.mjs';
-import { loadCore, prepare, layoutTimeMap, ARRANGEMENTS, pxPerKmAt, reachedAt, routeFrom, catchmentOf, routeLengthKm, prepareJourneys, drawnCoords, travellerAt, passedAt, arc, toKm, fromKm } from './data.js?v=20261201i';
-import { PASSED, PEOPLE_REF, widthExpr, colorExpr, colorAt, fmt, pct, mins, minRange } from './scales.js?v=20261201i';
-import { el, greekSpan, showTip, hideTip, tipShown, nameNode, makeSpark, renderSwatches, renderWidthLegend, makeAreas, wireDialog, renderSources, renderTables, wireCsv } from './ui.js?v=20261201i';
-import { createMorph } from './morph.js?v=20261201i';
+import { loadCore, prepare, layoutTimeMap, ARRANGEMENTS, pxPerKmAt, reachedAt, routeFrom, catchmentOf, routeLengthKm, prepareJourneys, drawnCoords, travellerAt, passedAt, arc, toKm, fromKm } from './data.js?v=20261201j';
+import { PASSED, PEOPLE_REF, widthExpr, colorExpr, colorAt, fmt, pct, mins, minRange } from './scales.js?v=20261201j';
+import { el, greekSpan, showTip, hideTip, tipShown, nameNode, makeSpark, renderSwatches, renderWidthLegend, makeAreas, wireDialog, renderSources, renderTables, wireCsv } from './ui.js?v=20261201j';
+import { createMorph } from './morph.js?v=20261201j';
 
 const $ = (id) => document.getElementById(id);
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -789,8 +789,8 @@ function placeTimeMarkers(ppk) {
   for (const r of ringEls) {
     const d = D.dials.get(r.label), rKm = r.m * D.kmPerMin, rpx = rKm * ppk;
     r.e.textContent = rpx >= 34 ? `${r.m} min` : String(r.m);
-    // the 15-minute circle is named only where there is room between the hospital and the 30-minute circle
-    if (r.m === 15) { r.e.textContent = '15'; r.e.style.display = rpx >= 26 ? '' : 'none'; }
+    // the 15-minute circle carries a bare "15" at its foot, clear of the 30 and 60 on top
+    if (r.m === 15) { r.e.textContent = '15'; r.e.classList.add('lbl-ring-15'); r.e.style.display = rpx >= 12 ? '' : 'none'; r.mk.setLngLat(fromKm([d.centreKm[0], d.centreKm[1] - rKm])); r.e.style.transform = ''; continue; }
     // a 30-minute circle too small to carry its label (with the 60 above it) gets it just outside, on the right
     if (r.m === 30 && d.rings.includes(60) && rpx < 18) {
       r.mk.setLngLat(fromKm([d.centreKm[0] + rKm, d.centreKm[1]]));
