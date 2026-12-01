@@ -1,5 +1,5 @@
 // Loading and preparing the exported data.
-import { bandOf, BANDS } from './scales.js';
+import { bandOf, BANDS } from './scales.js?v=20261201e';
 
 const BASE = 'data/';
 

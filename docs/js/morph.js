@@ -4,7 +4,7 @@
 // Positions are precomputed in Web Mercator units and mapped to the screen with two
 // reference points per frame (the map has no rotation or pitch), which keeps
 // ~21,000 vertices at full frame rate.
-import { widthAt } from './scales.js';
+import { widthAt } from './scales.js?v=20261201e';
 
 const mx = (lon) => (lon + 180) / 360;
 const my = (lat) => {
