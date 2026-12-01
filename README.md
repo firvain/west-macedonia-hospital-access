@@ -1,4 +1,4 @@
-# Roads to the hospital: Western Macedonia
+# Roads to the nearest hospital: Western Macedonia
 
 Interactive map of driving time to the nearest general hospital in the Region of Western Macedonia, Greece.
 

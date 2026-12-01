@@ -1,4 +1,4 @@
-/* Roads to the hospital: light, paper-like editorial theme. */
+/* Roads to the nearest hospital: light, paper-like editorial theme. */
 :root {
   color-scheme: light;
   --page: #ebe5d9;          /* around the region, and the panels */
@@ -184,7 +184,6 @@ body.find-open .selcard { display: none; }
 .swatch-ticks span:nth-child(4) { left: 60%; }
 .swatch-ticks span:nth-child(5) { left: 80%; transform: translateX(-8px); }
 .width-legend svg { display: block; width: 100%; height: auto; }
-.wl-note { margin: 2px 0 0; font-size: 11.5px; color: var(--ink-3); }
 .width-legend text { fill: var(--ink-2); font-size: 11.5px; font-variant-numeric: tabular-nums; font-family: var(--sans); }
 .key-rings { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--ink-2); }
 .key-rings span { display: inline-flex; align-items: center; gap: 5px; }

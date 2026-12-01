@@ -1,4 +1,4 @@
-// Roads to the hospital: map wiring.
+// Roads to the nearest hospital: map wiring.
 import * as maplibregl from '../vendor/maplibre-gl/maplibre-gl.mjs';
 import { loadCore, prepare, layoutTimeMap, ARRANGEMENTS, pxPerKmAt, reachedAt, routeFrom, catchmentOf, routeLengthKm, prepareJourneys, drawnCoords, travellerAt, passedAt, arc, toKm, fromKm } from './data.js';
 import { PASSED, PEOPLE_REF, widthExpr, colorExpr, colorAt, fmt, pct, mins, minRange } from './scales.js';

@@ -3,19 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Roads to the hospital · Western Macedonia</title>
+  <title>Roads to the nearest hospital · Western Macedonia</title>
   <meta name="description" content="How far each village and town in Western Macedonia, Greece, is from a hospital by car, drawn as one network of roads. About 24,000 people live more than half an hour from a hospital, and about 1,700 more than an hour.">
   <meta name="theme-color" content="#ebe5d9">
   <meta name="color-scheme" content="light">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Roads to the hospital">
+  <meta property="og:title" content="Roads to the nearest hospital">
   <meta property="og:description" content="Every village's quickest drive to its nearest hospital in Western Macedonia, Greece, drawn as one road network.">
   <meta property="og:image" content="https://firvain.github.io/west-macedonia-hospital-access/img/og.png">
   <meta property="og:image:alt" content="A map of Western Macedonia printed on off-white paper, with brown road networks branching out from five hospitals; the thin roads into the western mountains are the darkest.">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23f6f1e8'/%3E%3Cpath d='M16 25C15 17 9 13 4 7M16 25c1-6 5-10 11-14M16 25c-1-4-3-8-3-13' stroke='%239a3f1c' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='25' r='4' fill='%232b2420'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="vendor/maplibre-gl/maplibre-gl.css">
-  <link rel="stylesheet" href="css/style.css?v=20261201">
+  <link rel="stylesheet" href="css/style.css?v=20261201c">
   <link rel="modulepreload" href="vendor/maplibre-gl/maplibre-gl.mjs">
   <link rel="preload" href="data/flows.geojson" as="fetch" crossorigin>
 </head>
@@ -25,7 +25,7 @@
 
   <header class="titleblock" id="titleblock">
     <p class="kicker">Western Macedonia · population: 2021 census</p>
-    <h1>Roads to the hospital</h1>
+    <h1>Roads to the nearest hospital</h1>
     <p class="deck">Every village's quickest drive to its nearest hospital, drawn as one road network. The thicker the road, the more people depend on it to reach a hospital; the darker, the further from a hospital.</p>
     <p class="phone-deck">Thicker = more people depend on it · darker = further away</p>
     <div class="phone-key" aria-hidden="true"><span>0 min</span><div class="phone-ramp"></div><span>60+</span></div>
@@ -101,7 +101,7 @@
     <span class="kbd-hint" aria-hidden="true">or press <kbd>Space</kbd></span>
     <div class="slider-wrap">
       <div class="spark" id="spark" role="img" aria-label="Curve: the share of people who have reached a hospital after each number of minutes. Half arrive within about 7 minutes, nine in ten within 30."></div>
-      <span class="spark-hint" aria-hidden="true">curve: share of people who have arrived</span>
+      <span class="spark-hint" aria-hidden="true">curve: share of people arrived</span>
       <label class="visually-hidden" for="slider">Minutes after everyone starts driving</label>
       <input id="slider" type="range" min="0" max="102" step="1" value="102">
       <div class="ticks" id="ticks" aria-hidden="true"></div>
@@ -129,7 +129,7 @@
   <dialog id="more" class="dialog sheet" aria-labelledby="more-h">
     <div class="dialog-inner">
       <header class="dialog-head">
-        <h2 id="more-h">Roads to the hospital</h2>
+        <h2 id="more-h">Roads to the nearest hospital</h2>
         <button type="button" class="close" data-close aria-label="Close">×</button>
       </header>
       <div class="dialog-body">
@@ -168,6 +168,7 @@
         <ul>
           <li>The times assume good conditions: no traffic, snow or closed roads.</li>
           <li>Only general hospitals count. A town with a health centre still counts as far.</li>
+          <li>"Nearest" means the quickest drive. It may not be the hospital people actually use, and where two hospitals are a few minutes apart the choice is uncertain.</li>
           <li>Only the five hospitals in the region count, even where one in a neighbouring region or across the border is closer. This changes the result for 12 villages and 720 people, mostly by about a minute.</li>
           <li>Each village is one point on the map. People in outlying houses may live further away.</li>
           <li>For each hospital the map gives the drive within which half of its people live, and 9 in 10, because an average would hide the long drives from the villages.</li>
@@ -248,6 +249,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="js/main.js?v=20261201"></script>
+  <script type="module" src="js/main.js?v=20261201c"></script>
 </body>
 </html>
