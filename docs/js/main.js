@@ -1,9 +1,9 @@
 // Roads to the nearest hospital: map wiring.
 import * as maplibregl from '../vendor/maplibre-gl/maplibre-gl.mjs';
-import { loadCore, prepare, layoutTimeMap, ARRANGEMENTS, pxPerKmAt, reachedAt, routeFrom, catchmentOf, routeLengthKm, prepareJourneys, drawnCoords, travellerAt, passedAt, arc, toKm, fromKm } from './data.js?v=20261201e';
-import { PASSED, PEOPLE_REF, widthExpr, colorExpr, colorAt, fmt, pct, mins, minRange } from './scales.js?v=20261201e';
-import { el, greekSpan, showTip, hideTip, tipShown, nameNode, makeSpark, renderSwatches, renderWidthLegend, makeAreas, wireDialog, renderSources, renderTables, wireCsv } from './ui.js?v=20261201e';
-import { createMorph } from './morph.js?v=20261201e';
+import { loadCore, prepare, layoutTimeMap, ARRANGEMENTS, pxPerKmAt, reachedAt, routeFrom, catchmentOf, routeLengthKm, prepareJourneys, drawnCoords, travellerAt, passedAt, arc, toKm, fromKm } from './data.js?v=20261201h';
+import { PASSED, PEOPLE_REF, widthExpr, colorExpr, colorAt, fmt, pct, mins, minRange } from './scales.js?v=20261201h';
+import { el, greekSpan, showTip, hideTip, tipShown, nameNode, makeSpark, renderSwatches, renderWidthLegend, makeAreas, wireDialog, renderSources, renderTables, wireCsv } from './ui.js?v=20261201h';
+import { createMorph } from './morph.js?v=20261201h';
 
 const $ = (id) => document.getElementById(id);
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -172,6 +172,8 @@ function buildStyle(raw) {
       { id: 'units-line', type: 'line', source: 'units', paint: { 'line-color': '#cfc5b4', 'line-width': 1, 'line-opacity': 1, 'line-opacity-transition': fade } },
       { id: 'region-line', type: 'line', source: 'region', paint: { 'line-color': '#9c9284', 'line-width': 1, 'line-opacity': 1, 'line-opacity-transition': fade } },
       { id: 'leader', type: 'line', source: 'leader', paint: { 'line-color': '#6f6458', 'line-width': 0.8, 'line-opacity': 1, 'line-opacity-transition': fade } },
+      { id: 'rings-15', type: 'line', source: 'rings', filter: ['all', ['==', ['get', 'kind'], 'ring'], ['==', ['get', 'm'], 15]], paint: {
+        'line-color': ISO_INK, 'line-width': 0.9, 'line-opacity': 0, 'line-opacity-transition': fade } },
       { id: 'rings-30', type: 'line', source: 'rings', filter: ['all', ['==', ['get', 'kind'], 'ring'], ['==', ['get', 'm'], 30]], paint: {
         'line-color': ISO_INK, 'line-width': 1, 'line-opacity': 0, 'line-opacity-transition': fade } },
       { id: 'rings-60', type: 'line', source: 'rings', filter: ['all', ['==', ['get', 'kind'], 'ring'], ['==', ['get', 'm'], 60]], paint: {
@@ -427,7 +429,7 @@ function selectLine(fid) {
   showCard([el('div', 's-name', `${f.cls === 'access' ? 'This stretch' : 'This road'} is on the way to ${f.hospital} hospital for ${ppl}`), p1]);
 }
 // "Half of its people are within 2 minutes, and 92% within 30. Longest drive: 81 minutes."
-const spreadText = (h) => `Half of its people are within ${h.half} ${h.half === 1 ? 'minute' : 'minutes'}, and ${h.w30}% within 30. Longest drive: ${h.longestDrive} minutes.`;
+const spreadText = (h) => `Half of its people are within ${h.half} ${h.half === 1 ? 'minute' : 'minutes'}; ${h.w15}% within 15 and ${h.w30}% within 30. Longest drive: ${h.longestDrive} minutes.`;
 function selectHospital(label) {
   const h = D.hosp.get(label);
   noteOpener();
@@ -772,11 +774,11 @@ function buildTimeMarkers() {
   }
   captionTexts();
 }
-// the second line: "79,748 people · 92% within 30 min", or on small screens "92% within 30 min"
+// the second line: "76% within 15 min · 92% within 30" (the number of people is on the hospital's card)
 function captionTexts(short = phone.matches) {
   for (const [l, c] of capEls) {
     const h = D.hosp.get(l);
-    c.st.textContent = short ? `${h.w30}% within 30 min` : `${fmt(h.residents)} people · ${h.w30}% within 30 min`;
+    c.st.textContent = `${h.w15}% within 15 min · ${h.w30}% within 30`;
   }
 }
 function placeTimeMarkers(ppk) {
@@ -787,6 +789,8 @@ function placeTimeMarkers(ppk) {
   for (const r of ringEls) {
     const d = D.dials.get(r.label), rKm = r.m * D.kmPerMin, rpx = rKm * ppk;
     r.e.textContent = rpx >= 34 ? `${r.m} min` : String(r.m);
+    // the 15-minute circle is named only where there is room between the hospital and the 30-minute circle
+    if (r.m === 15) { r.e.textContent = '15'; r.e.style.display = rpx >= 26 ? '' : 'none'; }
     // a 30-minute circle too small to carry its label (with the 60 above it) gets it just outside, on the right
     if (r.m === 30 && d.rings.includes(60) && rpx < 18) {
       r.mk.setLngLat(fromKm([d.centreKm[0] + rKm, d.centreKm[1]]));
@@ -958,7 +962,7 @@ function tidyLabels() {
 // ---------- map <-> time map ----------
 const morph = { api: null };
 function setRings(on) {
-  for (const id of ['rings-30', 'rings-60', 'rims']) map.setPaintProperty(id, 'line-opacity', on ? 1 : 0);
+  for (const id of ['rings-15', 'rings-30', 'rings-60', 'rims']) map.setPaintProperty(id, 'line-opacity', on ? 1 : 0);
   document.body.classList.toggle('rings-on', on);
 }
 const moverTs = (v) => (typeof v.ts === 'function' ? v.ts() : v.ts);

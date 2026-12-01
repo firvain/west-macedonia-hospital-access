@@ -1,6 +1,6 @@
 // Page furniture: tooltip, slider curve, keys, the by-regional-unit block, tables, CSV, dialogs.
-import { BANDS, fmt, pct, mins, widthAt, roundNice } from './scales.js?v=20261201e';
-import { AREA_ORDER, reachedAt } from './data.js?v=20261201e';
+import { BANDS, fmt, pct, mins, widthAt, roundNice } from './scales.js?v=20261201h';
+import { AREA_ORDER, reachedAt } from './data.js?v=20261201h';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
 export function el(tag, cls, text) {
@@ -261,6 +261,7 @@ function unitRows(D) {
 
 // how long the drives are, instead of an average: half within, the share within 30 minutes, the longest
 const HALF_COL = { key: 'half', label: 'Half of its people within (min)', num: true };
+const W15_COL = { key: 'w15', label: 'People within 15 min', num: true, render: (r) => `${r.w15}%` };
 const W30_COL = { key: 'w30', label: 'People within 30 min', num: true, render: (r) => `${r.w30}%` };
 const LONGEST_COL = { key: 'longestDrive', label: 'Longest drive (min)', num: true };
 export function renderTables(D) {
@@ -270,7 +271,7 @@ export function renderTables(D) {
     { key: 'name', label: 'Name (Greek)', render: (r) => greekSpan(r.name, null) },
     { key: 'residents', label: 'People for whom it is nearest', num: true, render: (r) => fmt(r.residents) },
     { key: 'inhabited', label: 'Inhabited villages and towns', num: true },
-    HALF_COL, W30_COL, LONGEST_COL,
+    HALF_COL, W15_COL, W30_COL, LONGEST_COL,
   ], hospRows);
 
   buildTable(document.getElementById('t-units'), [
@@ -336,8 +337,8 @@ export function areaCsvRows(D) {
   return rows;
 }
 export function hospitalCsvRows(D) {
-  const rows = [['hospital', 'name_greek', 'people_2021', 'inhabited_villages_and_towns', 'percent_within_30_min', ...SPREAD_CSV]];
-  for (const h of [...D.hosp.values()].sort((a, b) => b.residents - a.residents)) rows.push([h.label, h.name, h.residents, h.inhabited, h.w30, ...spreadCells(h)]);
+  const rows = [['hospital', 'name_greek', 'people_2021', 'inhabited_villages_and_towns', 'percent_within_15_min', 'percent_within_30_min', ...SPREAD_CSV]];
+  for (const h of [...D.hosp.values()].sort((a, b) => b.residents - a.residents)) rows.push([h.label, h.name, h.residents, h.inhabited, h.w15, h.w30, ...spreadCells(h)]);
   return rows;
 }
 export function wireCsv(getD) {

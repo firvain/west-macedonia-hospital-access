@@ -15,7 +15,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23f6f1e8'/%3E%3Cpath d='M16 25C15 17 9 13 4 7M16 25c1-6 5-10 11-14M16 25c-1-4-3-8-3-13' stroke='%239a3f1c' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='25' r='4' fill='%232b2420'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="vendor/maplibre-gl/maplibre-gl.css">
-  <link rel="stylesheet" href="css/style.css?v=20261201e">
+  <link rel="stylesheet" href="css/style.css?v=20261201h">
   <link rel="modulepreload" href="vendor/maplibre-gl/maplibre-gl.mjs">
   <link rel="preload" href="data/flows.geojson" as="fetch" crossorigin>
 </head>
@@ -74,6 +74,7 @@
       <div id="width-legend" class="width-legend"></div>
     </div>
     <div class="key-block key-rings time-key">
+      <span><svg viewBox="0 0 30 10" aria-hidden="true"><line x1="1" x2="29" y1="5" y2="5" stroke="#8a7f73" stroke-width="0.9"/></svg>15 min</span>
       <span><svg viewBox="0 0 30 10" aria-hidden="true"><line x1="1" x2="29" y1="5" y2="5" stroke="#8a7f73" stroke-width="1.3"/></svg>30 min</span>
       <span><svg viewBox="0 0 30 10" aria-hidden="true"><line x1="1" x2="29" y1="5" y2="5" stroke="#8a7f73" stroke-width="1.3" stroke-dasharray="4 3.3"/></svg>60 min</span>
       <span><svg viewBox="0 0 30 10" aria-hidden="true"><line x1="1" x2="29" y1="5" y2="5" stroke="#8a7f73" stroke-width="1.3" stroke-dasharray="1.3 3.2" stroke-linecap="round"/></svg>longest drive</span>
@@ -101,7 +102,7 @@
     <span class="kbd-hint" aria-hidden="true">or press <kbd>Space</kbd></span>
     <div class="slider-wrap">
       <div class="spark" id="spark" role="img" aria-label="Curve: the share of people who have reached a hospital after each number of minutes. Half arrive within about 7 minutes, nine in ten within 30."></div>
-      <span class="spark-hint" aria-hidden="true">curve: share of people arrived</span>
+      <span class="spark-hint" aria-hidden="true">people arrived</span>
       <label class="visually-hidden" for="slider">Minutes after everyone starts driving</label>
       <input id="slider" type="range" min="0" max="102" step="1" value="102">
       <div class="ticks" id="ticks" aria-hidden="true"></div>
@@ -171,7 +172,7 @@
           <li>"Nearest" means the quickest drive. It may not be the hospital people actually use, and where two hospitals are a few minutes apart the choice is uncertain.</li>
           <li>Only the five hospitals in the region count, even where one in a neighbouring region or across the border is closer. This changes the result for 12 villages and 720 people, mostly by about a minute.</li>
           <li>Each village is one point on the map. People in outlying houses may live further away.</li>
-          <li>For each hospital the map gives the drive within which half of its people live, and the share who live within 30 minutes, because an average would hide the long drives from the villages.</li>
+          <li>For each hospital the map gives the drive within which half of its people live, and the shares who live within 15 and within 30 minutes, because an average would hide the long drives from the villages.</li>
         </ul>
 
         <h3>How the times compare with others</h3>
@@ -181,7 +182,7 @@
         </ul>
 
         <h3>The time map</h3>
-        <p>Each hospital sits at the centre of its own circle. Every village keeps its true direction from the hospital and is drawn as far out as its drive is long. The circles mark 30 and 60 minutes; the dotted arc marks the longest drive. The five circles are moved apart so they do not overlap, so they only roughly follow the real map. Near Kastoria the lakeside road shows as a ring, because every point on it is about the same drive from the hospital.</p>
+        <p>Each hospital sits at the centre of its own circle. Every village keeps its true direction from the hospital and is drawn as far out as its drive is long. The circles mark 15, 30 and 60 minutes; the dotted arc marks the longest drive. The five circles are moved apart so they do not overlap, so they only roughly follow the real map. Near Kastoria the lakeside road shows as a ring, because every point on it is about the same drive from the hospital.</p>
 
         <h3>Sources and credits</h3>
         <ul id="sources">
@@ -224,7 +225,7 @@
               <tr><td>percent_more_than_30_min</td><td>The same as a share of the row's people</td><td>%</td></tr>
               <tr><td>hospital, inhabited_villages_and_towns</td><td>Hospital (by its town), and the inhabited villages and towns for which it is the nearest</td><td>–</td></tr>
               <tr><td>half_of_people_within_min</td><td>Half of the row's people live within this drive (people counted village by village, sorted by drive)</td><td>minutes</td></tr>
-              <tr><td>percent_within_30_min</td><td>Share of the hospital's people whose drive is 30 minutes or less</td><td>%</td></tr>
+              <tr><td>percent_within_15_min, percent_within_30_min</td><td>Share of the hospital's people whose drive is 15 minutes or less, and 30 minutes or less</td><td>%</td></tr>
               <tr><td>longest_drive_min</td><td>The longest drive of any inhabited place in the row</td><td>minutes</td></tr>
               <tr><td>average_minutes_per_person</td><td>The average drive per person. Given for completeness: most people live in the hospital towns, so it hides the long drives</td><td>minutes</td></tr>
             </tbody>
@@ -249,6 +250,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="js/main.js?v=20261201e"></script>
+  <script type="module" src="js/main.js?v=20261201h"></script>
 </body>
 </html>

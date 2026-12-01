@@ -1,5 +1,5 @@
 // Loading and preparing the exported data.
-import { bandOf, BANDS } from './scales.js?v=20261201e';
+import { bandOf, BANDS } from './scales.js?v=20261201h';
 
 const BASE = 'data/';
 
@@ -259,7 +259,7 @@ export function layoutTimeMap(D, { arrangement = 0, pxPerKm = 3, cap = null, bou
   const longest = new Map([...hosp.keys()].map((l) => [l, 0]));
   for (const f of F) longest.set(f.hospital, Math.max(longest.get(f.hospital), f.t1));
   // a 60-minute ring only where some drive comes near it; the dial is as big as the longest drive
-  const ringsOf = (l) => [30, 60].filter((x) => x === 30 || longest.get(l) >= 45);
+  const ringsOf = (l) => [15, 30, 60].filter((x) => x <= 30 || longest.get(l) >= 45);
   const shapes = new Map();
   if (!D.extent) D.extent = new Map();
   for (const l of hosp.keys()) {
@@ -343,20 +343,22 @@ export function reachedAt(D, T) {
 }
 
 // How long a group of people's drives are, from [minutes, people] pairs: the drive within which
-// half of them live (whole minutes), the share who live within 30 minutes, the longest, and the
+// half of them live (whole minutes), the shares who live within 15 and within 30 minutes, the longest, and the
 // population-weighted average (kept only for the downloads).
 export function spread(pairs) {
   const p = [...pairs].sort((a, b) => a[0] - b[0]);
   const tot = p.reduce((n, x) => n + x[1], 0);
-  let acc = 0, half = null, in30 = 0, sum = 0;
+  let acc = 0, half = null, in15 = 0, in30 = 0, sum = 0;
   for (const [m, n] of p) {
     acc += n; sum += m * n;
     if (half == null && acc >= tot * 0.5) half = m;
+    if (m <= 15) in15 += n;
     if (m <= 30) in30 += n;
   }
   // a whole percentage, but never "100%" while somebody is still further than 30 minutes
-  const w30 = in30 === tot ? 100 : Math.min(99, Math.round((in30 / tot) * 100));
-  return { half: Math.round(half), w30, longestDrive: Math.round(p.at(-1)[0]), mean: Math.round((sum / tot) * 10) / 10 };
+  const share = (n) => (n === tot ? 100 : Math.min(99, Math.round((n / tot) * 100)));
+  const w15 = share(in15), w30 = share(in30);
+  return { half: Math.round(half), w15, w30, longestDrive: Math.round(p.at(-1)[0]), mean: Math.round((sum / tot) * 10) / 10 };
 }
 
 // Per regional unit: total people, people per minutes band, and "more than T minutes".
