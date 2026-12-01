@@ -211,13 +211,13 @@ function buildStyle(raw) {
 // One rounding everywhere: whole minutes, rounded down, for the counter and the bars alike.
 function counterParts(T) {
   if (T >= state.max && state.untouched) {
-    return [['Everyone’s drive is drawn. Press ', ['Play'], ' to watch, or drag to a time.'], 'Everyone’s drive is drawn. Press Play to watch, or drag the slider to a time.'];
+    return [['Every drive is drawn. Press ', ['Play'], ' to watch, or drag the slider to choose a time.'], 'Every drive is drawn. Press Play to watch, or drag the slider to choose a time.'];
   }
   const k = Math.floor(T);
   const n = reachedAt(D, k), left = D.travellers.filter((s) => s.M > k);
   if (!left.length) {
     const last = Math.round(D.travellers.reduce((m, s) => Math.max(m, s.M), 0));
-    return [['After ', [`${last} min`], ' everyone would have arrived: ', [fmt(D.total)], ' people'], `After ${last} minutes of driving, everyone would have arrived: ${fmt(D.total)} people.`];
+    return [['After ', [`${last} min`], ', everyone would have arrived: ', [fmt(D.total)], ' people'], `After ${last} minutes of driving, everyone would have arrived: ${fmt(D.total)} people.`];
   }
   if (left.length === 1) {
     const s = left[0];
@@ -227,6 +227,7 @@ function counterParts(T) {
   if (still / D.total < 0.005) {
     return [['After ', [`${k} min`], ', all but ', [fmt(still)], ' people would have arrived'], `After ${k} ${k === 1 ? 'minute' : 'minutes'}, all but ${fmt(still)} people would have arrived at a hospital.`];
   }
+  if (n === 0) return [['At the start, nobody has reached a hospital yet'], 'At the start, nobody has reached a hospital yet.'];
   const share = n > 0 && n / D.total < 0.005 ? 'under 1%' : pct(n / D.total);
   const minutesWord = k === 1 ? 'minute' : 'minutes';
   return [['After ', [`${k} min`], ': ', [fmt(n)], ' people (', [share], ') would have reached a hospital'], `After ${k} ${minutesWord} of driving, ${fmt(n)} people, ${share}, would have reached a hospital.`];
@@ -419,11 +420,11 @@ function selectLine(fid) {
   p1.append(el('strong', null, range[0].toUpperCase() + range.slice(1)), ' from the hospital. ');
   if (f.cls === 'access') {
     const s = D.S.find((x) => x.code === f.code);
-    p1.append(`This is the short stretch from ${s ? s.name_latin : 'the village'} to the nearest road, counted at walking pace.`);
+    p1.append(`It runs from ${s ? s.name_latin : 'the village'} to the nearest road and is counted at walking pace.`);
   } else {
     p1.append(n === 1 ? 'They live in 1 village or town further out.' : `They live in ${n} villages and towns further out.`);
   }
-  showCard([el('div', 's-name', `This road is on the way to ${f.hospital} hospital for ${ppl}`), p1]);
+  showCard([el('div', 's-name', `${f.cls === 'access' ? 'This stretch' : 'This road'} is on the way to ${f.hospital} hospital for ${ppl}`), p1]);
 }
 // "Half of its people are within 2 minutes, and 9 in 10 within 26. Longest drive: 81 minutes."
 const spreadText = (h) => `Half of its people are within ${h.half} ${h.half === 1 ? 'minute' : 'minutes'}, and 9 in 10 within ${h.p90}. Longest drive: ${h.longestDrive} minutes.`;
@@ -519,10 +520,10 @@ function tipForFlow(fid) {
   const head = el('div');
   const key = el('span', 't-key'); key.style.background = colorAt((f.t0 + f.t1) / 2);
   const ppl = `${fmt(f.people)} ${f.people === 1 ? 'person' : 'people'}`;
-  head.append(key, `This road is on the way to ${f.hospital} hospital for `, el('span', 't-big', ppl), `, ${minRange(f.t0, f.t1)} away.`);
+  head.append(key, `${f.cls === 'access' ? 'This stretch' : 'This road'} is on the way to ${f.hospital} hospital for `, el('span', 't-big', ppl), `, ${minRange(f.t0, f.t1)} away.`);
   if (f.cls === 'access') {
     const s = D.S.find((x) => x.code === f.code);
-    head.append(` It is the short stretch from ${s ? s.name_latin : 'the village'} to the nearest road, counted at walking pace.`);
+    head.append(` It runs from ${s ? s.name_latin : 'the village'} to the nearest road and is counted at walking pace.`);
   }
   return [head, el('div', 't-hint', 'Click to show where they live.')];
 }

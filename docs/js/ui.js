@@ -133,7 +133,7 @@ export function makeAreas(containers, D) {
       row.append(name, bar, val);
       return { a, row, fill, nEl, pEl };
     });
-    const sub = el('p', 'a-sub', 'The four rows below the region are its regional units (the former prefectures). Each bar is the share of that row’s own people; a full bar is everyone. Move the time slider to change the minutes.');
+    const sub = el('p', 'a-sub', 'Below the whole region are its four regional units (the former prefectures). Each bar shows the share of the people living there; a full bar means everyone. Move the time slider to change the minutes.');
     body.replaceChildren(...rows.map((r) => r.row), sub);
     return { rows, tTxt, tag };
   });

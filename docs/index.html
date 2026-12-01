@@ -26,7 +26,7 @@
   <header class="titleblock" id="titleblock">
     <p class="kicker">Western Macedonia · population: 2021 census</p>
     <h1>Roads to the hospital</h1>
-    <p class="deck">Every village's quickest drive to its nearest hospital, drawn as one road network. The thicker the road, the more people depend on it to reach a hospital; the darker, the further away.</p>
+    <p class="deck">Every village's quickest drive to its nearest hospital, drawn as one road network. The thicker the road, the more people depend on it to reach a hospital; the darker, the further from a hospital.</p>
     <p class="phone-deck">Thicker = more people depend on it · darker = further away</p>
     <div class="phone-key" aria-hidden="true"><span>0 min</span><div class="phone-ramp"></div><span>60+</span></div>
     <p class="counts" id="counts">For educational purposes only. Driving times are estimates for good conditions, with no traffic or snow, and have not been checked against real journeys. Only general hospitals count, so a town with just a health centre still counts as far. Only the five hospitals in the region are included.</p>
@@ -81,9 +81,9 @@
     <div class="key-block key-marks">
       <span><i class="k-hosp" aria-hidden="true"></i>Hospital</span>
       <span><i class="k-dot" aria-hidden="true"></i>Village or town</span>
-      <span><i class="k-trav" aria-hidden="true"></i>One dot = one village's driver, all leaving at once (not real traffic)</span>
+      <span><i class="k-trav" aria-hidden="true"></i>One dot = one village's drive. All start at the same time (not real traffic).</span>
     </div>
-    <p class="invite">Click a road or village to see its drive.</p>
+    <p class="invite">Click a village to see its drive, or a road to see who depends on it.</p>
   </section>
 
   <section class="areas" id="areas" aria-labelledby="areas-h">
@@ -101,8 +101,8 @@
     <span class="kbd-hint" aria-hidden="true">or press <kbd>Space</kbd></span>
     <div class="slider-wrap">
       <div class="spark" id="spark" role="img" aria-label="Curve: the share of people who have reached a hospital after each number of minutes. Half arrive within about 7 minutes, nine in ten within 30."></div>
-      <span class="spark-hint" aria-hidden="true">curve: share of people arrived</span>
-      <label class="visually-hidden" for="slider">Minutes since everyone set off</label>
+      <span class="spark-hint" aria-hidden="true">curve: share of people who have arrived</span>
+      <label class="visually-hidden" for="slider">Minutes after everyone starts driving</label>
       <input id="slider" type="range" min="0" max="102" step="1" value="102">
       <div class="ticks" id="ticks" aria-hidden="true"></div>
     </div>
