@@ -218,7 +218,7 @@ export function prepare(raw) {
   const S = settlements.features.map((s, i) => ({ ...s.properties, sid: i, geo: s.geometry.coordinates, ts: null, startFid: startByCode.get(s.properties.code) ?? -1 }));
 
   // inhabited villages and towns per hospital (empty census places are not counted), and how
-  // long their people's drives are: half within, 9 in 10 within, the longest
+  // long their people's drives are: half within, the share within 30 minutes, the longest
   for (const [l, h] of hosp) {
     const mine = S.filter((s) => s.population > 0 && s.hospital === l);
     h.inhabited = mine.length;
@@ -343,18 +343,20 @@ export function reachedAt(D, T) {
 }
 
 // How long a group of people's drives are, from [minutes, people] pairs: the drive within which
-// half of them live, the one within which 9 in 10 live (whole minutes), the longest, and the
+// half of them live (whole minutes), the share who live within 30 minutes, the longest, and the
 // population-weighted average (kept only for the downloads).
 export function spread(pairs) {
   const p = [...pairs].sort((a, b) => a[0] - b[0]);
   const tot = p.reduce((n, x) => n + x[1], 0);
-  let acc = 0, half = null, p90 = null, sum = 0;
+  let acc = 0, half = null, in30 = 0, sum = 0;
   for (const [m, n] of p) {
     acc += n; sum += m * n;
     if (half == null && acc >= tot * 0.5) half = m;
-    if (p90 == null && acc >= tot * 0.9) p90 = m;
+    if (m <= 30) in30 += n;
   }
-  return { half: Math.round(half), p90: Math.round(p90), longestDrive: Math.round(p.at(-1)[0]), mean: Math.round((sum / tot) * 10) / 10 };
+  // a whole percentage, but never "100%" while somebody is still further than 30 minutes
+  const w30 = in30 === tot ? 100 : Math.min(99, Math.round((in30 / tot) * 100));
+  return { half: Math.round(half), w30, longestDrive: Math.round(p.at(-1)[0]), mean: Math.round((sum / tot) * 10) / 10 };
 }
 
 // Per regional unit: total people, people per minutes band, and "more than T minutes".

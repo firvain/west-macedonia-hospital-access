@@ -250,7 +250,7 @@ function buildTable(table, cols, rows, { sortable = false, initial = null } = {}
 }
 
 function unitRows(D) {
-  const fig = (a) => ({ half: a.half, p90: a.p90, longestDrive: a.longestDrive, mean: a.mean });
+  const fig = (a) => ({ half: a.half, longestDrive: a.longestDrive, mean: a.mean });
   const rows = D.areas.map((a) => ({ area: a.area, people: a.people, within15: a.bands[0], b: a.bands.slice(1), over30: a.beyond(30), ...fig(a) }));
   const all = { area: 'Western Macedonia (whole region)', people: D.total, within15: 0, b: [0, 0, 0, 0], over30: 0, total: true, ...fig(D.regionSpread) };
   rows.forEach((r) => { all.within15 += r.within15; r.b.forEach((v, i) => { all.b[i] += v; }); all.over30 += r.over30; });
@@ -259,12 +259,10 @@ function unitRows(D) {
   return rows;
 }
 
-// how long the drives are, instead of an average: half within, 9 in 10 within, the longest
-const SPREAD_COLS = [
-  { key: 'half', label: 'Half of its people within (min)', num: true },
-  { key: 'p90', label: '9 in 10 within (min)', num: true },
-  { key: 'longestDrive', label: 'Longest drive (min)', num: true },
-];
+// how long the drives are, instead of an average: half within, the share within 30 minutes, the longest
+const HALF_COL = { key: 'half', label: 'Half of its people within (min)', num: true };
+const W30_COL = { key: 'w30', label: 'People within 30 min', num: true, render: (r) => `${r.w30}%` };
+const LONGEST_COL = { key: 'longestDrive', label: 'Longest drive (min)', num: true };
 export function renderTables(D) {
   const hospRows = [...D.hosp.values()].sort((a, b) => b.residents - a.residents);
   buildTable(document.getElementById('t-hosp'), [
@@ -272,7 +270,7 @@ export function renderTables(D) {
     { key: 'name', label: 'Name (Greek)', render: (r) => greekSpan(r.name, null) },
     { key: 'residents', label: 'People for whom it is nearest', num: true, render: (r) => fmt(r.residents) },
     { key: 'inhabited', label: 'Inhabited villages and towns', num: true },
-    ...SPREAD_COLS,
+    HALF_COL, W30_COL, LONGEST_COL,
   ], hospRows);
 
   buildTable(document.getElementById('t-units'), [
@@ -284,7 +282,7 @@ export function renderTables(D) {
     { key: 'b2', label: '45–60 min', num: true, render: (r) => fmt(r.b[2]) },
     { key: 'b3', label: 'Over 60 min', num: true, render: (r) => fmt(r.b[3]) },
     { key: 'over30', label: 'More than 30 min away', num: true, render: (r) => `${fmt(r.over30)} (${pct(r.share30)})` },
-    ...SPREAD_COLS,
+    HALF_COL, LONGEST_COL,
   ], unitRows(D));
 
   // village first, then the two things people look for: minutes and hospital
@@ -328,8 +326,8 @@ export function villageRows(D) {
   }
   return rows;
 }
-const SPREAD_CSV = ['half_of_people_within_min', 'nine_in_ten_within_min', 'longest_drive_min', 'average_minutes_per_person'];
-const spreadCells = (r) => [r.half, r.p90, r.longestDrive, r.mean];
+const SPREAD_CSV = ['half_of_people_within_min', 'longest_drive_min', 'average_minutes_per_person'];
+const spreadCells = (r) => [r.half, r.longestDrive, r.mean];
 export function areaCsvRows(D) {
   const rows = [['regional_unit', 'people_2021', 'up_to_15_min', '15_to_30_min', '30_to_45_min', '45_to_60_min', 'over_60_min', 'more_than_30_min', 'percent_more_than_30_min', ...SPREAD_CSV]];
   for (const r of unitRows(D)) {
@@ -338,8 +336,8 @@ export function areaCsvRows(D) {
   return rows;
 }
 export function hospitalCsvRows(D) {
-  const rows = [['hospital', 'name_greek', 'people_2021', 'inhabited_villages_and_towns', ...SPREAD_CSV]];
-  for (const h of [...D.hosp.values()].sort((a, b) => b.residents - a.residents)) rows.push([h.label, h.name, h.residents, h.inhabited, ...spreadCells(h)]);
+  const rows = [['hospital', 'name_greek', 'people_2021', 'inhabited_villages_and_towns', 'percent_within_30_min', ...SPREAD_CSV]];
+  for (const h of [...D.hosp.values()].sort((a, b) => b.residents - a.residents)) rows.push([h.label, h.name, h.residents, h.inhabited, h.w30, ...spreadCells(h)]);
   return rows;
 }
 export function wireCsv(getD) {

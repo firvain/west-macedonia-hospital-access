@@ -426,8 +426,8 @@ function selectLine(fid) {
   }
   showCard([el('div', 's-name', `${f.cls === 'access' ? 'This stretch' : 'This road'} is on the way to ${f.hospital} hospital for ${ppl}`), p1]);
 }
-// "Half of its people are within 2 minutes, and 9 in 10 within 26. Longest drive: 81 minutes."
-const spreadText = (h) => `Half of its people are within ${h.half} ${h.half === 1 ? 'minute' : 'minutes'}, and 9 in 10 within ${h.p90}. Longest drive: ${h.longestDrive} minutes.`;
+// "Half of its people are within 2 minutes, and 92% within 30. Longest drive: 81 minutes."
+const spreadText = (h) => `Half of its people are within ${h.half} ${h.half === 1 ? 'minute' : 'minutes'}, and ${h.w30}% within 30. Longest drive: ${h.longestDrive} minutes.`;
 function selectHospital(label) {
   const h = D.hosp.get(label);
   noteOpener();
@@ -772,11 +772,11 @@ function buildTimeMarkers() {
   }
   captionTexts();
 }
-// the second line: "79,748 people · 9 in 10 within 26 min", or on small screens "9 in 10 within 26 min"
+// the second line: "79,748 people · 92% within 30 min", or on small screens "92% within 30 min"
 function captionTexts(short = phone.matches) {
   for (const [l, c] of capEls) {
     const h = D.hosp.get(l);
-    c.st.textContent = short ? `9 in 10 within ${h.p90} min` : `${fmt(h.residents)} people · 9 in 10 within ${h.p90} min`;
+    c.st.textContent = short ? `${h.w30}% within 30 min` : `${fmt(h.residents)} people · ${h.w30}% within 30 min`;
   }
 }
 function placeTimeMarkers(ppk) {
